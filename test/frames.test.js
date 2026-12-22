@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { follow } from '../src/frames.js';
+import { follow, createViewer } from '../src/frames.js';
 import { apply, emptyState } from '../src/town.js';
 import { camera } from '../src/gfx/iso.js';
 
@@ -47,4 +47,38 @@ test('two busy agents far apart do not swing the view back and forth', () => {
   let f = null, moves = 0;
   for (let i = 0; i < 80; i++) { const was = f && f.to; f = follow(f, p, W, H, i % 4 < 2 ? A : B, i * 0.25); if (was && was !== f.to) moves++; }
   assert.equal(moves, 0);
+});
+
+test('the block viewer draws cells a terminal can show', () => {
+  const s = island(12);
+  const only = Object.values(s.projects.p.districts)[0]; only.name = '日本🏝';
+  const v = createViewer(s, { blocks: true }), f = v.frame({ cols: 60, rows: 20 });
+  const words = Buffer.from(f.cells, 'base64');
+  assert.deepEqual([f.cols, f.rows, words.length, f.png], [60, 20, 60 * 20 * 12, undefined]);
+  const colors = new Set();
+  for (let i = 0; i < words.length; i += 12) {
+    const ch = words.readUInt32LE(i);
+    assert.ok(ch >= 0x20 && ch < 0x3000, `character ${ch}`); // one cell wide
+    for (const at of [4, 8]) assert.ok(words.readUInt32LE(i + at) <= 0x01000000);
+    colors.add(words.readUInt32LE(i + 8));
+  }
+  assert.ok(colors.size > 10);
+  assert.equal(f.stats.buildings, 12);
+  const empty = createViewer(emptyState(1), { blocks: true }).frame({ cols: 9999, rows: 0 });
+  assert.deepEqual([empty.cols, empty.rows, empty.project], [200, 20, null]);
+});
+
+test('an island is drawn once for everyone, and again when something changes', () => {
+  const s = island(12), v = createViewer(s), size = { w: 480, h: 288 };
+  const a = v.frame(size), b = v.frame(size);
+  assert.equal(b.id, a.id);
+  assert.equal(b.png, a.png); // the same drawing, not another
+  assert.equal(v.frame({ ...size, since: a.id }).png, null);
+  const e = { ts: 2e12, ev: 'PostToolUse', kind: 'write', file: 'd0/new.js', lines: 40, sid: 'a', project: 'p' };
+  v.feed(apply(s, e), e);
+  const c = v.frame({ ...size, since: a.id });
+  assert.notEqual(c.id, a.id);
+  assert.ok(c.png);
+  const words = v.frame({ ...size, pic: false });
+  assert.deepEqual([words.id, words.png, words.stats.buildings], [undefined, undefined, 13]);
 });

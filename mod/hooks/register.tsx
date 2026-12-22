@@ -47,11 +47,15 @@ const IDLE_MS = 1200
 const DOWN_MS = 3000
 const WAKING_MS = 250
 
+// How the island is drawn: a picture, or colored text cells for a terminal
+// that cannot show pictures. A session can be on screen in two places at once.
+type Kind = 'png' | 'cells'
 type Frame = {
-  id: string
-  png: string | null
-  w: number
-  h: number
+  id?: string // the drawing's, absent when none was asked for
+  png?: string | null
+  cells?: string | null
+  cols?: number
+  rows?: number
   busy: boolean
   project: string | null
   projects: string[]
@@ -71,7 +75,13 @@ const pick = atom({ plugin: 'agent-town', key: 'pick' } as const, null)
 let frame: Frame | null = null
 let png: string | null = null
 let under: string | null = null // the picture before `png`, kept behind it
+let grid: { cells: string; columns: number; rows: number } | null = null
+let kinds: Kind[] = []
+let guessed = true // `kinds` is from before the pane was first drawn
+let ids: { [k in Kind]?: string } = {} // the drawing it has of each kind
+let size = { cols: 60, rows: 20 } // of the cells
 let seq = -1
+let unseen = false // the pane was closed at the last look
 let down = false
 let lastStart = 0
 let problem: string | null = null // why the town could not be started
@@ -80,6 +90,17 @@ let width = 60
 let looping = false
 let turn = 0 // which chain of ticks is current
 let lookNow = () => {} // fetches a frame at once, after a button changes the island
+
+// Which drawing suits this place. The app and other surfaces take pictures;
+// among terminals only a few do, and tmux gets in the way.
+async function kindFor($: EngineInterface, surface: string, isFullscreen?: boolean): Promise<Kind> {
+  if (surface !== 'terminal') return 'png'
+  if (await $.env.get('TMUX')) return 'cells'
+  const program = await $.env.get('TERM_PROGRAM')
+  if (program === 'ghostty' || (await $.env.get('TERM')) === 'xterm-kitty') return 'png'
+  const [major, minor] = String((await $.env.get('TERM_PROGRAM_VERSION')) ?? '').split('.').map(Number)
+  return program === 'iTerm.app' && isFullscreen && (major! > 3 || (major === 3 && minor! >= 5)) ? 'png' : 'cells'
+}
 
 const STATUS_COLOR: Record<string, string> = {
   working: '#e0a030', 'needs-you': '#e5484d', done: '#3fa36b', error: '#e5484d', idle: '#8a9599',
@@ -92,30 +113,45 @@ export const register: Register = on => {
     void $.ui.open({ id: PANE, title: 'Agent Town' })
     if (!looping) {
       looping = true
+      kinds = [await kindFor($, e.surface ?? '')]
       const tick = async (mine: number): Promise<void> => {
         let wait = IDLE_MS
         try {
           const chosen = await read($, pick)
           const w = Math.min(1400, Math.max(360, width * 12))
           const h = Math.round(w * 0.6)
-          const q = new URLSearchParams({ w: String(w), h: String(h), after: String(Math.max(0, seq)) })
-          if (chosen) q.set('project', chosen)
-          if (frame) q.set('since', frame.id)
-          const res = await $.http.fetch(`${await townUrl($)}/api/frame?${q}`, { timeoutMs: 4000 })
-          if (!res.ok) throw new Error(`town answered ${res.status}`)
+          const isSeen = (await $.ui.panes().catch(() => [])).some(p => p.id === PANE && p.isPlaced)
+          unseen = !isSeen
+          const ask = async (kind: Kind): Promise<Frame> => {
+            const q = new URLSearchParams({ ...(kind === 'cells' ? { cols: String(size.cols), rows: String(size.rows) } : { w: String(w), h: String(h) }), after: String(Math.max(0, seq)) })
+            if (chosen) q.set('project', chosen)
+            if (ids[kind]) q.set('since', ids[kind]!)
+            if (!isSeen) q.set('pic', '0') // still the words, for the line above the prompt
+            const res = await $.http.fetch(`${await townUrl($)}/api/frame?${q}`, { timeoutMs: 4000 })
+            if (!res.ok) throw new Error(`town answered ${res.status}`)
+            return JSON.parse(res.text)
+          }
+          const all: Frame[] = []
+          for (const kind of isSeen ? kinds : kinds.slice(0, 1)) all.push(await ask(kind))
           if (mine !== turn) return // a button changed the island meanwhile
-          const got: Frame = JSON.parse(res.text)
-          if (got.png && got.png !== png) { under = png; png = got.png }
+          let isRedrawn = false
+          for (const f of all) {
+            if (f.id) ids[f.cols ? 'cells' : 'png'] = f.id
+            if (f.png && f.png !== png) { under = png; png = f.png }
+            if (f.cells) grid = { cells: f.cells, columns: f.cols!, rows: f.rows! }
+            if (f.png || f.cells) isRedrawn = true
+          }
+          const got = all[0]!
           // The first answer only sets the mark: old moments make no toasts.
           if (seq >= 0) for (const a of got.alerts) $.ui.toast(a.text)
           seq = got.seq
-          const changed = !frame || got.png !== null || JSON.stringify({ ...got, png: null, id: '' }) !== JSON.stringify({ ...frame, png: null, id: '' }) || down
+          const changed = !frame || isRedrawn || JSON.stringify({ ...got, png: null, cells: null, id: '' }) !== JSON.stringify({ ...frame, png: null, cells: null, id: '' }) || down
           frame = got
           down = false
           problem = null
           if (got.status !== lastStatus) { lastStatus = got.status; $.ui.status(got.status) }
           if (changed) $.ui.invalidate('ui.render')
-          wait = got.busy ? BUSY_MS : IDLE_MS
+          wait = got.busy && isSeen ? BUSY_MS : IDLE_MS
         } catch {
           if (mine !== turn) return
           if (!down) { down = true; $.ui.status('🏝 Agent Town is asleep'); lastStatus = ''; $.ui.invalidate('ui.render') }
@@ -167,12 +203,22 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Image } = $.ui.resolve(e)
-    width = Math.max(30, e.viewport?.columns ?? 60)
+    const kind = await kindFor($, e.surface, e.viewport?.isFullscreen)
+    // In a terminal the viewport is the whole window, not this pane.
+    width = Math.max(30, (e.surface === 'terminal' ? e.props.bodyColumns + 2 : e.viewport?.columns) ?? 60)
+    if (kind === 'cells') size = { cols: Math.min(200, width - 2), rows: Math.max(10, Math.min(30, Math.round((width - 2) * 0.32))) }
+    if (!kinds.includes(kind)) {
+      if (guessed) { kinds = []; seq = -1 }
+      kinds.push(kind)
+      lookNow()
+    }
+    guessed = false
+    if (unseen) { unseen = false; lookNow() }
     const cols = width - 2
     const rows = Math.max(8, Math.round(cols * 0.3))
     const chosen = await read($, pick)
 
-    if (down || !frame || !png) {
+    if (down || !frame || !(kind === 'cells' ? grid : png)) {
       return (
         <Box flexDirection="column" gap={1}>
           <Text bold>🏝 Agent Town</Text>
@@ -189,6 +235,7 @@ export const register: Register = on => {
       if (!names.length) return
       await update($, pick, () => names[(at + d + names.length) % names.length])
       frame = null
+      ids = {}
       $.ui.invalidate('ui.render')
       lookNow()
     }
@@ -204,17 +251,19 @@ export const register: Register = on => {
             : names.length > 1 && <Text dimColor>following activity</Text>}
           {f.project && <Button key="browser" label="Open in browser" plain onPress={async () => { if (!(await town($, 'open', '--island', f.project!))) $.ui.toast('Could not open the browser') }} />}
         </Box>
-        {e.surface === 'desktop' && under
+        {kind === 'cells' && e.surface === 'terminal'
+          ? (() => { const { Raster } = $.ui.resolve(e); return <Raster key="cells" {...grid!} /> })()
+          : e.surface === 'desktop' && under
           // The desktop app builds a new, blank image for each new picture and
           // fills it a moment later. The last picture stays behind it, so that
           // moment shows the town instead of a flash.
           ? (
             <Box width={cols} height={rows}>
-              <Box key="under" position="absolute" top={0} left={0}><Image key="town-under" source={{ png: under }} columns={cols} rows={rows} alt={ALT} /></Box>
-              <Box key="over" position="absolute" top={0} left={0}><Image key="town" source={{ png }} columns={cols} rows={rows} alt={ALT} /></Box>
+              <Box key="under" position="absolute" top={0} left={0}><Image key="town-under" source={{ png: under! }} columns={cols} rows={rows} alt={ALT} /></Box>
+              <Box key="over" position="absolute" top={0} left={0}><Image key="town" source={{ png: png! }} columns={cols} rows={rows} alt={ALT} /></Box>
             </Box>
           )
-          : <Image key="town" source={{ png }} columns={cols} rows={rows} alt={ALT} />}
+          : <Image key="town" source={{ png: png! }} columns={cols} rows={rows} alt={ALT} />}
         {f.needsYou && <Text color="#e5484d" bold>👋 An agent is waving: it needs you</Text>}
         {!f.project && <Text dimColor>Start a Claude Code session in any project: its island appears here as the agent works.</Text>}
         {f.stats && (

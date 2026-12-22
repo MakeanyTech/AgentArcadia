@@ -2,8 +2,11 @@
 // renderer themselves (the Claude desktop mod). Keeps one animated model fed by
 // the server, and remembers recent moments worth a notification.
 import crypto from 'node:crypto';
-import { createModel, update, step, isBusy } from './tui/app.js';
-import { townView, projectNames } from './tui/frame.js';
+import { createModel, update, step } from './tui/app.js';
+import { townView, projectNames, emptyMessage } from './tui/frame.js';
+import { Canvas } from './tui/pixels.js';
+import { Grid, DEFAULT } from './tui/screen.js';
+import { drawTown, SEA } from './tui/scene.js';
 import { Raster } from './gfx/raster.js';
 import { drawIsoTown, isoSpot, camera } from './gfx/iso.js';
 import { encodePNG } from './gfx/png.js';
@@ -12,6 +15,7 @@ import { statusLine } from './statusline.js';
 
 const MAX_PX = 1.2e6;
 const MAX_ALERTS = 20;
+const MOVING = 200, ACTIVE = 1000, QUIET = 10_000; // see freshFor
 const isNight = () => { const h = new Date().getHours(); return h >= 19 || h < 7; };
 const base = f => String(f || '').split('/').pop();
 
@@ -75,18 +79,50 @@ const lastBuilt = p => {
   return b ? [b.x + 0.5, b.y + 0.5] : null;
 };
 
-export function createViewer(initial) {
+// The town as colored text cells, for terminals that cannot show pictures.
+// Three numbers per cell: character, text color, background.
+const NO_COLOR = 0x01000000;
+const narrow = ch => { const c = ch.codePointAt(0); return (c >= 0x20 && c < 0x7f) || (c > 0xa0 && c < 0x180 && c !== 0xad) || ch === '▀' || ch === '●' ? c : 0xb7; };
+export function drawCells(view, cols, rows, empty = false) {
+  const cv = new Canvas(cols, rows * 2, SEA), g = new Grid(cols, rows);
+  const { overlays } = drawTown(cv, view);
+  g.blit(cv, 0, 0);
+  for (const o of overlays) {
+    const row = Math.floor(o.y / 2);
+    if (row < 0 || row >= rows) continue;
+    let col = Math.max(0, Math.min(cols - [...o.text].length - (o.dot ? 1 : 0), o.x));
+    if (o.dot !== undefined) g.put(col++, row, '●', o.dot, o.bg);
+    g.text(col, row, o.text, { fg: o.fg, bg: o.bg });
+  }
+  if (empty) emptyMessage(g, 0, 0, cols, rows);
+  const out = Buffer.alloc(cols * rows * 12), color = c => (c === DEFAULT ? NO_COLOR : c);
+  for (let i = 0; i < cols * rows; i++) {
+    out.writeUInt32LE(narrow(g.ch[i]), i * 12);
+    out.writeUInt32LE(color(g.fg[i]), i * 12 + 4);
+    out.writeUInt32LE(color(g.bg[i]), i * 12 + 8);
+  }
+  return out;
+}
+
+const hashOf = data => crypto.createHash('sha1').update(data).digest('hex').slice(0, 16);
+const between = (v, lo, hi, or) => Math.max(lo, Math.min(hi, Math.round(Number(v) || or)));
+
+// `blocks` makes a viewer for drawCells, whose workers stand elsewhere.
+export function createViewer(initial, { blocks = false } = {}) {
   const model = createModel();
-  model.spot = isoSpot;
+  if (!blocks) model.spot = isoSpot;
   update(model, initial, null);
   let last = performance.now(), seq = 0;
   const alerts = [];
   let raster = null;
-  const cache = new Map(); // project+size → { id, png }
+  const cache = new Map(); // project+size → the last drawing, shared by everyone who asks
+  const changes = new Map(); // project → how many events it has had
   const cams = new Map(); // project+size → where the view is
+  const spots = new Map(); // project → where the block view last looked
 
   function feed(state, event) {
     update(model, state, event);
+    if (event) changes.set(event.project, (changes.get(event.project) || 0) + 1);
     const a = alertFor(event, state);
     if (a) { alerts.push({ seq: ++seq, ts: Date.now(), ...a }); if (alerts.length > MAX_ALERTS) alerts.shift(); }
   }
@@ -99,13 +135,24 @@ export function createViewer(initial) {
     model.night = isNight();
   }
 
-  // One frame plus everything a pane shows beside it.
-  function frame({ w, h, project, since, after } = {}) {
-    advance();
-    const state = model.state;
-    const names = projectNames(state);
-    const name = project && state.projects[project] ? project : model.current;
-    const p = name ? state.projects[name] : null;
+  // How soon a drawing gets old, in ms. Drawing is nearly all the town costs,
+  // so it is quick only while something moves, and rare on a quiet island.
+  function freshFor(name) {
+    const p = model.state.projects[name], sessions = Object.values(model.state.sessions).filter(s => s.project === name);
+    if (model.effects.some(e => e.project === name) || Object.values(model.workers).some(w => w.project === name && (w.moving || w.cheer > 0))) return MOVING;
+    if (sessions.some(s => s.status === 'working' || s.status === 'needs-you')) return ACTIVE;
+    return p && (p.forgeFire || Object.values(p.buildings).some(b => b.fire)) ? ACTIVE : QUIET;
+  }
+
+  function cellPicture(name, p, { cols, rows }) {
+    cols = between(cols, 20, 200, 60); rows = between(rows, 6, 80, 20);
+    const focus = p ? workSpot(model, name) || spots.get(name) || lastBuilt(p) : null;
+    if (focus) spots.set(name, focus);
+    const cells = drawCells({ ...townView(model, name), focus }, cols, rows, !name);
+    return { id: hashOf(cells), cells: cells.toString('base64'), cols, rows, gliding: false };
+  }
+
+  function picture(name, p, { w, h }) {
     const [W, H] = fitSize(w, h);
     if (!raster || raster.w !== W || raster.h !== H) raster = new Raster(W, H);
     let cam = camera(p, W, H, null), gliding = false;
@@ -117,19 +164,34 @@ export function createViewer(initial) {
       cam = camera(p, W, H, f.at);
       gliding = f.at !== f.to;
     }
-    const { overlays } = drawIsoTown(raster, { ...townView(model, name), cam });
-    const id = crypto.createHash('sha1').update(raster.px).digest('hex').slice(0, 16);
-    const key = `${name}|${W}x${H}`;
-    let png = null;
-    if (id !== since) {
-      const hit = cache.get(key);
-      png = hit && hit.id === id ? hit.png : encodePNG(W, H, raster.px).toString('base64');
-      cache.set(key, { id, png });
+    drawIsoTown(raster, { ...townView(model, name), cam });
+    const id = hashOf(raster.px), png = encodePNG(W, H, raster.px).toString('base64');
+    return { id, png, w: W, h: H, gliding };
+  }
+
+  // One frame plus everything a pane shows beside it.
+  // `pic: false` leaves the drawing out, for a pane nobody has open.
+  function frame({ project, after, since, pic = true, ...size } = {}) {
+    advance();
+    const state = model.state;
+    const names = projectNames(state);
+    const name = project && state.projects[project] ? project : model.current;
+    const p = name ? state.projects[name] : null;
+    let gliding = false, drawn = {}, fresh = freshFor(name);
+    if (pic) {
+      const key = JSON.stringify([name, size]), change = changes.get(name) || 0;
+      let hit = cache.get(key);
+      const old = !hit || hit.change !== change || model.t * 1000 - hit.at >= (hit.gliding ? MOVING : Math.min(fresh, hit.fresh));
+      if (old) {
+        if (!hit && cache.size > 50) cache.clear();
+        hit = { ...(blocks ? cellPicture : picture)(name, p, size), change, fresh, at: model.t * 1000 };
+        cache.set(key, hit);
+      }
+      const { change: _, fresh: __, at: ___, ...rest } = hit;
+      ({ gliding, ...drawn } = rest);
+      if (drawn.id === since) drawn[blocks ? 'cells' : 'png'] = null;
     }
-    const prevBusy = model.current;
-    model.current = name;
-    const busy = gliding || (name ? isBusy(model) : false);
-    model.current = prevBusy;
+    const busy = gliding || fresh === MOVING;
     const now = Date.now();
     const agents = Object.values(state.sessions)
       .filter(s => s.project === name)
@@ -142,11 +204,11 @@ export function createViewer(initial) {
       runs: p.stats.runs, greens: p.stats.greens,
     } : null;
     return {
-      id, png, w: W, h: H, busy,
+      ...drawn, busy,
       project: name, projects: names,
       stats, agents,
       districts: p ? Object.values(p.districts).map(d => ({ name: d.name, color: d.color })) : [],
-      needsYou: overlays.some(o => o.kind === 'alert'),
+      needsYou: Object.values(state.sessions).some(s => s.project === name && s.status === 'needs-you'),
       feed: state.feed.filter(f => f.project === name).slice(-6).reverse().map(f => ({ text: f.text, kind: f.kind, ago: ago(f.ts, now) })),
       status: name ? statusLine(state, { project: name }, { plain: true }) : '🏝 Agent Town · no islands yet',
       alerts: alerts.filter(a => a.seq > (Number(after) || 0)),

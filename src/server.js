@@ -23,6 +23,7 @@ export function createTown({ persist = true, onQuit = null } = {}) {
   const clients = new Set();
   let saveTimer = null;
   const isRepeat = createSeen();
+  let blockViewer = null; // the same, for ?cols=
   let viewer = null; // made on the first /api/frame request
 
   const scheduleSave = () => {
@@ -37,7 +38,7 @@ export function createTown({ persist = true, onQuit = null } = {}) {
     state = apply(state, e);
     if (persist) appendEvent(e);
     scheduleSave();
-    if (viewer) viewer.feed(state, e);
+    for (const v of [viewer, blockViewer]) if (v) v.feed(state, e);
     const msg = `event: town\ndata: ${JSON.stringify({ event: e, state })}\n\n`;
     for (const res of clients) res.write(msg);
     return e;
@@ -71,9 +72,8 @@ export function createTown({ persist = true, onQuit = null } = {}) {
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/frame') {
-      viewer ||= createViewer(state);
-      const q = url.searchParams;
-      const body = viewer.frame({ w: q.get('w'), h: q.get('h'), project: q.get('project') || undefined, since: q.get('since') || undefined, after: q.get('after') });
+      const q = url.searchParams, v = q.has('cols') ? (blockViewer ||= createViewer(state, { blocks: true })) : (viewer ||= createViewer(state));
+      const body = v.frame({ pic: q.get('pic') !== '0', w: q.get('w'), h: q.get('h'), cols: q.get('cols'), rows: q.get('rows'), project: q.get('project') || undefined, since: q.get('since') || undefined, after: q.get('after') });
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(JSON.stringify(body));
       return;

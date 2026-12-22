@@ -25,9 +25,10 @@ const frame = (n: number) => ({
 test('on the desktop the last picture stays behind the new one, unchanged', async ($, on) => {
   let n = 1
   const clock = mock.clock(on)
-  mock.env(on, {})
+  mock.env(on, { TERM: 'xterm-kitty' })
   on('command.register', () => ({ value: { command: 'town' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.status', () => ({ value: undefined }))
   on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify(frame(n)) } }))
@@ -58,7 +59,7 @@ test('on the desktop the last picture stays behind the new one, unchanged', asyn
   const look = (p: any) => [p.alt, p.columns, p.rows]
   expect(look(three[0])).toEqual(look(two[1]))
 
-  // Terminals swap a picture in place, so they get one.
+  // Terminals that show pictures swap one in place, so they get one.
   expect((await pictures('terminal')).map(p => p.source.png)).toEqual([pic(3)])
 })
 
@@ -69,6 +70,7 @@ const asleep = async ($: any, on: any, { env, noted, works, code = 0 }: { env: R
   mock.env(on, env)
   on('command.register', () => ({ value: { command: 'town' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('ui.status', () => ({ value: undefined }))
   on('http.fetch', (_: any, e: any) => { urls.push(e.url); throw new Error('refused') })
@@ -118,6 +120,7 @@ test('the pane only switches islands and opens the browser', async ($, on) => {
   mock.env(on, { HOME: '/home/sam' })
   on('command.register', () => ({ value: { command: 'town' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.status', () => ({ value: undefined }))
   on('fs.exists', () => ({ value: true }))
@@ -144,15 +147,21 @@ test('the pane only switches islands and opens the browser', async ($, on) => {
 test('with the pane closed, a line above the prompt shows the town and opens it', async ($, on) => {
   const clock = mock.clock(on)
   let isPlaced = true, opened = 0
+  const urls: string[] = []
   mock.env(on, {})
   on('command.register', () => ({ value: { command: 'town' } }))
   on('ui.open', () => { opened++; isPlaced = true; return { value: { isPlaced: true } } })
   on('ui.panes', () => ({ value: isPlaced ? [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] : [] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.status', () => ({ value: undefined }))
-  on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify(frame(1)) } }))
+  on('http.fetch', (_, e) => { urls.push(e.url); return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify(frame(1)) } } })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await clock.settle()
+  expect(urls.at(-1)).not.toContain('pic=0')
+  isPlaced = false
+  await clock.advance(1300)
+  expect(urls.at(-1)).toContain('pic=0') // closed: no drawing
+  isPlaced = true
 
   const line = (surface: 'desktop' | 'terminal') => $.ui.mount({
     plugin: 'agent-town', component: 'AbovePrompt', surface,
@@ -174,4 +183,30 @@ test('with the pane closed, a line above the prompt shows the town and opens it'
   expect(opened).toBe(before + 1)
   await ui.unmount()
   expect(await buttons('desktop')).toBe(0)
+})
+
+test('a terminal without pictures gets the island as colored cells', async ($, on) => {
+  const clock = mock.clock(on), urls: string[] = []
+  mock.env(on, { TERM: 'xterm-256color', TERM_PROGRAM: 'Apple_Terminal' })
+  on('command.register', () => ({ value: { command: 'town' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.status', () => ({ value: undefined }))
+  on('http.fetch', (_, e) => {
+    urls.push(e.url)
+    const q = new URL(e.url).searchParams, cols = Number(q.get('cols')), rows = Number(q.get('rows'))
+    const words = new Uint32Array(cols * rows * 3).map((_, i) => (i % 3 === 0 ? 0x2580 : 0x3366aa))
+    const { png, w, h, ...rest } = frame(1)
+    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ ...rest, cols, rows, cells: (new Uint8Array(words.buffer) as any).toBase64() }) } }
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.findAll({ type: 'Image' })).length).toBe(0)
+  expect((await ui.findAll({ type: 'Raster' })).length).toBe(1)
+  expect(urls.every(u => u.includes('cols='))).toBe(true)
+  await clock.advance(1300)
+  expect(urls.at(-1)).toContain('cols=40') // the pane's own width
+  await ui.unmount()
 })

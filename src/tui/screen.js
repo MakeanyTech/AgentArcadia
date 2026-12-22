@@ -1,6 +1,6 @@
 // Turns pixels and text into terminal output, redrawing only changed rows.
 
-const DEFAULT = -1;
+export const DEFAULT = -1;
 
 export function colorMode(env = process.env) {
   if (/^(truecolor|24bit)$/i.test(env.COLORTERM || '')) return 'true';
