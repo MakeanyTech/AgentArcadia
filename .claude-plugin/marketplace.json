@@ -1,0 +1,14 @@
+{
+  "name": "agent-town",
+  "description": "Agent Town: your coding agents' work, drawn as a little island town",
+  "owner": {
+    "name": "Agent Town"
+  },
+  "plugins": [
+    {
+      "name": "agent-town",
+      "source": "./",
+      "description": "Your coding agents' real work, drawn as a little island town that grows while you wait."
+    }
+  ]
+}

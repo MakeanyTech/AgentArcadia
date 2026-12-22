@@ -1,0 +1,108 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { normalize } from './normalize.js';
+import { apply, emptyState, ensureSeeds } from './town.js';
+import { newSeed } from './style.js';
+import { loadState, saveState, appendEvent, drainInbox } from './store.js';
+import { createViewer } from './frames.js';
+import { createSeen } from './seen.js';
+import { VERSION } from './version.js';
+
+const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+// The browser draws with the same code as the other views. Only these files are shared.
+const SHARED = new Set(['/src/town.js', '/src/style.js', '/src/gfx/iso.js', '/src/tui/pixels.js']);
+const MAX_BODY = 2 * 1024 * 1024;
+
+export function createTown({ persist = true, onQuit = null } = {}) {
+  let state = persist ? loadState() : emptyState();
+  // Save a new seed right away, so the town looks the same next time.
+  if (ensureSeeds(state, newSeed) && persist) saveState(state);
+  const clients = new Set();
+  let saveTimer = null;
+  const isRepeat = createSeen();
+  let viewer = null; // made on the first /api/frame request
+
+  const scheduleSave = () => {
+    if (!persist || saveTimer) return;
+    saveTimer = setTimeout(() => { saveTimer = null; saveState(state); }, 400);
+  };
+
+  function ingest(raw) {
+    const e = normalize(raw);
+    if (!e) return null;
+    if (isRepeat(raw)) return e;
+    state = apply(state, e);
+    if (persist) appendEvent(e);
+    scheduleSave();
+    if (viewer) viewer.feed(state, e);
+    const msg = `event: town\ndata: ${JSON.stringify({ event: e, state })}\n\n`;
+    for (const res of clients) res.write(msg);
+    return e;
+  }
+
+  if (persist) for (const raw of drainInbox()) ingest(raw);
+
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    if (req.method === 'POST' && url.pathname === '/api/hook') {
+      let size = 0; const chunks = [];
+      req.on('data', c => { size += c.length; if (size > MAX_BODY) req.destroy(); else chunks.push(c); });
+      req.on('end', () => {
+        let raw;
+        try { raw = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { res.writeHead(400).end(); return; }
+        const e = ingest(raw);
+        res.writeHead(e ? 204 : 400).end();
+      });
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/version') { res.writeHead(200, { 'content-type': 'text/plain' }).end(VERSION); return; }
+    // A newer copy taking over. The header keeps web pages from asking: a browser
+    // will not send it to another site without permission, which is never given.
+    if (req.method === 'POST' && url.pathname === '/api/quit' && onQuit && req.headers['x-agent-town']) {
+      res.writeHead(200, { connection: 'close' }).end('bye', () => onQuit());
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/state') {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(state));
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/frame') {
+      viewer ||= createViewer(state);
+      const q = url.searchParams;
+      const body = viewer.frame({ w: q.get('w'), h: q.get('h'), project: q.get('project') || undefined, since: q.get('since') || undefined, after: q.get('after') });
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(body));
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/stream') {
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+      res.write(`event: town\ndata: ${JSON.stringify({ event: null, state })}\n\n`);
+      clients.add(res);
+      const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+      req.on('close', () => { clearInterval(ping); clients.delete(res); });
+      return;
+    }
+    if (req.method === 'GET') {
+      const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+      const shared = SHARED.has(url.pathname);
+      const file = shared ? path.join(WEB, '..', url.pathname) : path.join(WEB, path.normalize(name));
+      if ((!shared && !file.startsWith(WEB + path.sep)) || !TYPES[path.extname(file)] || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
+      res.writeHead(200, { 'content-type': TYPES[path.extname(file)], 'cache-control': 'no-store' });
+      fs.createReadStream(file).pipe(res);
+      return;
+    }
+    res.writeHead(405).end();
+  });
+
+  const close = () => new Promise(r => {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; if (persist) saveState(state); }
+    for (const c of clients) c.end();
+    server.close(() => r());
+  });
+
+  return { server, ingest, close, get state() { return state; } };
+}

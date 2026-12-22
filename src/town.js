@@ -1,0 +1,280 @@
+// The town model: a pure reducer from agent events to a town.
+// Each project is an island. Each top-level folder is a district.
+// Each file the agent writes is a building that grows as it is edited.
+
+import { hash, strHash } from './tui/pixels.js';
+import { districtColor, isGarden, islandSeed } from './style.js';
+
+export const ROAD_EVERY = 6;
+export const MAX_FLOORS = 8;
+const ROOT_DIRS = new Set(['src', 'app', 'apps', 'lib', 'libs', 'packages', 'Sources', 'source', 'internal', 'pkg']);
+const FEED_MAX = 60;
+const STALE_MS = 6 * 60 * 60 * 1000;
+
+const mod = (a, n) => ((a % n) + n) % n;
+export const isRoad = (x, y) => mod(x, ROAD_EVERY) === 0 || mod(y, ROAD_EVERY) === 0;
+const key = (x, y) => `${x},${y}`;
+
+// `seed` is this person's own number; every island's seed is made from it.
+export function emptyState(seed = 0) {
+  return { version: 1, seed, projects: {}, sessions: {}, feed: [] };
+}
+
+// Gives a town saved before seeds existed its own look. Its buildings stay
+// where they are; roofs are recolored. Returns whether anything changed.
+export function ensureSeeds(state, makeSeed) {
+  let changed = false;
+  if (!state.seed) { state.seed = makeSeed(); changed = true; }
+  for (const p of Object.values(state.projects)) {
+    if (p.seed) continue;
+    p.seed = islandSeed(state.seed, p.name);
+    Object.values(p.districts).forEach((d, n) => { d.color = districtColor(p, n); });
+    changed = true;
+  }
+  return changed;
+}
+
+export function districtOf(file) {
+  const parts = file.split('/').slice(0, -1);
+  if (parts.length === 0) return '(root)';
+  if (ROOT_DIRS.has(parts[0]) && parts[1]) return `${parts[0]}/${parts[1]}`;
+  return parts[0];
+}
+
+// Height comes from work. An edit is worth a little for being made, plus the
+// lines it changed; one huge edit is capped, so a generated file cannot top the
+// skyline by itself. Floors take 40, 160, 360, 640, 1000, 1440 and 1960 work.
+const EDIT_WORTH = 10, MOST_LINES = 300, USUAL_LINES = 5, FLOOR_WORK = 40;
+export const workOf = (lines = USUAL_LINES) => EDIT_WORTH + Math.min(MOST_LINES, Math.max(1, lines));
+export function floorsFor(work) {
+  return Math.min(MAX_FLOORS, 1 + Math.floor(Math.sqrt(Math.max(0, work) / FLOOR_WORK)));
+}
+
+function project(state, name, ts) {
+  if (!state.projects[name]) {
+    const occ = {};
+    // Keep the plaza and a ring around it clear so its buildings stay visible.
+    for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) occ[key(x, y)] = '(plaza)';
+    state.projects[name] = {
+      name, seed: islandSeed(state.seed, name), created: ts, updated: ts,
+      districts: {}, buildings: {}, occ,
+      forgeFire: false,
+      stats: { runs: 0, edits: 0, fires: 0, greens: 0 },
+    };
+  }
+  return state.projects[name];
+}
+
+function ring(r) {
+  // Tiles on the square ring at Chebyshev distance r, in a fixed order.
+  if (r === 0) return [[0, 0]];
+  const out = [];
+  for (let x = -r; x <= r; x++) out.push([x, -r]);
+  for (let y = -r + 1; y <= r; y++) out.push([r, y]);
+  for (let x = r - 1; x >= -r; x--) out.push([x, r]);
+  for (let y = r - 1; y > -r; y--) out.push([-r, y]);
+  return out;
+}
+
+const free = (p, x, y) => !isRoad(x, y) && !p.occ[key(x, y)] && !isGarden(p, x, y);
+
+// A new district starts as close to the plaza as there is room, in a direction
+// that depends on the island's seed.
+function newAnchor(p, name) {
+  const anchors = Object.values(p.districts).map(d => d.anchor);
+  const luck = strHash(name);
+  for (let r = 2; r < 200; r++) {
+    let best = null, bestH = Infinity;
+    for (const [x, y] of ring(r)) {
+      if (!free(p, x, y)) continue;
+      if (!anchors.every(([ax, ay]) => Math.max(Math.abs(ax - x), Math.abs(ay - y)) >= 4)) continue;
+      const h = hash(p.seed, luck, hash(x, y));
+      if (h < bestH) { best = [x, y]; bestH = h; }
+    }
+    if (best) return best;
+  }
+  throw new Error('no room for a new district');
+}
+
+// The free tile nearest the district's start; the seed settles ties.
+function nearestFree(p, [ax, ay]) {
+  for (let r = 0; r < 200; r++) {
+    let best = null, bestD = Infinity;
+    for (const [dx, dy] of ring(r)) {
+      const x = ax + dx, y = ay + dy;
+      if (!free(p, x, y)) continue;
+      const d = dx * dx + dy * dy + (hash(p.seed, x, y) % 1000) / 1001;
+      if (d < bestD) { best = [x, y]; bestD = d; }
+    }
+    if (best) return best;
+  }
+  throw new Error('no room for a new building');
+}
+
+function building(p, file, ts) {
+  if (p.buildings[file]) return p.buildings[file];
+  const dname = districtOf(file);
+  if (!p.districts[dname]) {
+    const n = Object.keys(p.districts).length;
+    p.districts[dname] = { name: dname, color: districtColor(p, n), anchor: newAnchor(p, dname), created: ts };
+  }
+  const [x, y] = nearestFree(p, p.districts[dname].anchor);
+  p.occ[key(x, y)] = file;
+  return (p.buildings[file] = { file, district: dname, x, y, edits: 0, floors: 0, lit: false, fire: false, created: ts, touched: ts });
+}
+
+function feed(state, ts, project, text, kind) {
+  state.feed.push({ ts, project, text, kind });
+  if (state.feed.length > FEED_MAX) state.feed.splice(0, state.feed.length - FEED_MAX);
+}
+
+const base = f => f.split('/').pop();
+
+// One edit to a file. Returns what to tell the feed, if anything.
+function build(p, s, file, ts, lines) {
+  const b = building(p, file, ts), before = b.floors;
+  // Buildings from before size counted start from the height they had.
+  b.work = (b.work ?? (before > 1 ? FLOOR_WORK * (before - 1) ** 2 : b.edits * EDIT_WORTH)) + workOf(lines);
+  b.edits += 1;
+  b.floors = Math.max(before, floorsFor(b.work));
+  b.lit = false;
+  b.touched = ts;
+  p.stats.edits += 1;
+  s.touched = s.touched.filter(f => f !== file);
+  s.touched.push(file);
+  if (b.edits === 1) return `New building: ${base(file)}${b.floors > 1 ? `, ${b.floors} floors` : ''}`;
+  return b.floors > before ? `${base(file)} grew to ${b.floors} floors` : null;
+}
+
+// How much of a file's difference from its last commit is new since we last
+// looked. When it shrank, either lines went away or a commit started it over.
+const newLines = (seen, now) => (now >= seen ? now - seen : Math.min(now, seen - now));
+
+// Files a shell command changed. One already counted since it was last written,
+// such as by an Edit just before the command, does not count again.
+function buildAll(state, p, s, files, ts) {
+  const news = [];
+  for (const { file, at, diff, committed } of files) {
+    const b = p.buildings[file];
+    if (!b || !b.edits || b.touched < at) {
+      const text = build(p, s, file, ts, diff === undefined ? undefined : newLines((b && b.diff) || 0, diff));
+      if (text) news.push(text);
+    }
+    if (diff !== undefined) p.buildings[file].diff = committed ? 0 : diff;
+  }
+  if (news.length > 3) feed(state, ts, p.name, `${news.length} buildings went up or grew`, 'build');
+  else for (const text of news) feed(state, ts, p.name, text, 'build');
+}
+
+export function apply(state, e) {
+  if (!e || !e.ev) return state;
+  const ts = e.ts || Date.now();
+  for (const [sid, s] of Object.entries(state.sessions)) if (ts - s.last > STALE_MS) delete state.sessions[sid];
+  if (e.ev === 'SessionEnd') { delete state.sessions[e.sid]; return state; }
+
+  const p = project(state, e.project, ts);
+  p.updated = ts;
+  const s = (state.sessions[e.sid] ||= { sid: e.sid, project: e.project, status: 'idle', task: '', at: { type: 'home' }, touched: [], fires: [], started: ts, last: ts });
+  s.last = ts;
+  s.project = e.project;
+  // Before the result, so a command that edits and then tests lights or burns what it edited.
+  if (e.files) buildAll(state, p, s, e.files, ts);
+
+  switch (e.ev) {
+    case 'SessionStart':
+      s.at = { type: 'home' };
+      break;
+    case 'UserPromptSubmit':
+      s.status = 'working';
+      s.task = e.prompt || '';
+      s.touched = [];
+      s.runStart = ts;
+      feed(state, ts, e.project, `New task: ${s.task || 'untitled'}`, 'task');
+      break;
+    case 'PreToolUse':
+      s.status = 'working';
+      if (e.kind === 'read') s.at = { type: 'library' };
+      else if (e.kind === 'run') s.at = { type: 'forge' };
+      else if (e.kind === 'delegate') s.at = { type: 'home' };
+      else if (e.kind === 'write' && e.file) {
+        const b = building(p, e.file, ts);
+        s.at = { type: 'building', file: b.file };
+      }
+      break;
+    case 'PostToolUse':
+      if (e.kind === 'write' && e.file) {
+        const text = build(p, s, e.file, ts, e.lines);
+        const b = p.buildings[e.file];
+        b.diff = (b.diff || 0) + (e.lines || 0);
+        if (text) feed(state, ts, e.project, text, 'build');
+      }
+      if (e.kind === 'run') {
+        const hadFire = s.fires.length > 0;
+        for (const f of s.fires) if (f === '(forge)') p.forgeFire = false; else if (p.buildings[f]) p.buildings[f].fire = false;
+        s.fires = [];
+        if (hadFire) feed(state, ts, e.project, 'Fire is out', 'fix');
+        if (e.test) {
+          p.stats.greens += 1;
+          for (const f of s.touched) if (p.buildings[f]) p.buildings[f].lit = true;
+          feed(state, ts, e.project, 'Tests passed, the lights are on', 'green');
+        }
+      }
+      break;
+    case 'PostToolUseFailure':
+      if (e.kind === 'run') {
+        const target = [...s.touched].reverse().find(f => p.buildings[f]) || '(forge)';
+        if (target === '(forge)') p.forgeFire = true; else { p.buildings[target].fire = true; p.buildings[target].lit = false; }
+        if (!s.fires.includes(target)) s.fires.push(target);
+        p.stats.fires += 1;
+        feed(state, ts, e.project, e.test ? `Tests failed: fire at ${target === '(forge)' ? 'the forge' : base(target)}` : 'A command failed: small fire', 'fire');
+      }
+      break;
+    case 'Notification':
+      if (e.ntype === 'permission_prompt' || e.ntype === 'elicitation_dialog') {
+        s.status = 'needs-you';
+        feed(state, ts, e.project, 'Your agent needs you', 'ask');
+      } else if (e.ntype === 'idle_prompt' && s.status !== 'needs-you') s.status = 'idle';
+      break;
+    case 'Stop':
+      if (s.status !== 'done') {
+        p.stats.runs += 1;
+        const secs = s.runStart ? Math.round((ts - s.runStart) / 1000) : 0;
+        feed(state, ts, e.project, `Done${s.task ? `: ${s.task}` : ''}${secs ? ` (${fmtDur(secs)})` : ''}`, 'done');
+      }
+      s.status = 'done';
+      s.at = { type: 'home' };
+      break;
+    case 'StopFailure':
+      s.status = 'error';
+      s.at = { type: 'home' };
+      feed(state, ts, e.project, 'The agent stopped with an error', 'fire');
+      break;
+  }
+  return state;
+}
+
+export function fmtDur(secs) {
+  if (secs < 60) return `${secs}s`;
+  const m = Math.floor(secs / 60);
+  if (m < 60) return `${m}m ${secs % 60}s`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+const fileName = f => String(f).split('/').pop();
+
+// A short phrase for what a session is doing, shared by every renderer.
+export function describe(s) {
+  const a = s.at || {};
+  if (s.status === 'needs-you') return 'waiting for you';
+  if (s.status === 'done') return 'done, back home';
+  if (s.status === 'error') return 'stopped with an error';
+  if (a.type === 'library') return 'reading at the library';
+  if (a.type === 'forge') return 'running commands at the forge';
+  if (a.type === 'building') return `building ${fileName(a.file)}`;
+  return s.status === 'working' ? 'thinking at home' : 'at home';
+}
+
+export function ago(ts, now = Date.now()) {
+  const s = Math.max(0, Math.round((now - ts) / 1000));
+  return s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`;
+}

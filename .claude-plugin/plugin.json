@@ -1,0 +1,17 @@
+{
+  "name": "agent-town",
+  "version": "0.1.1",
+  "description": "Your coding agents' real work, drawn as a little island town that grows while you wait.",
+  "author": {
+    "name": "Agent Town"
+  },
+  "repository": "https://github.com/MakeanyTech/AgentTown",
+  "license": "MIT",
+  "keywords": [
+    "agents",
+    "visualization",
+    "town",
+    "hooks"
+  ],
+  "types": "./mod/types/index.d.ts"
+}

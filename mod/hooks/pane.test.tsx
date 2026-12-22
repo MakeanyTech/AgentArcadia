@@ -1,0 +1,177 @@
+import { expect, mock, test } from 'claude-code/testing'
+
+const PANE = {
+  plugin: 'agent-town',
+  component: 'Pane',
+  requestId: 'agent-town',
+  props: {
+    title: 'Agent Town',
+    isFocused: false,
+    bodyColumns: 40,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 20 },
+    view: {},
+  },
+} as const
+
+// Starts as a PNG does, which is all the engine checks, and differs by number.
+const pic = (n: number) => `iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAA${n}`
+
+const frame = (n: number) => ({
+  id: `f${n}`, png: pic(n), w: 720, h: 432, busy: false, project: 'demo', projects: ['demo'],
+  stats: null, agents: [], districts: [], needsYou: false, feed: [], status: `status ${n}`, alerts: [], seq: 0,
+})
+
+test('on the desktop the last picture stays behind the new one, unchanged', async ($, on) => {
+  let n = 1
+  const clock = mock.clock(on)
+  mock.env(on, {})
+  on('command.register', () => ({ value: { command: 'town' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.status', () => ({ value: undefined }))
+  on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify(frame(n)) } }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+
+  const pictures = async (surface: 'desktop' | 'terminal') => {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const found = (await ui.findAll({ type: 'Image' })).map(i => i.props as any)
+    await ui.unmount()
+    return found
+  }
+
+  expect((await pictures('desktop')).map(p => p.source.png)).toEqual([pic(1)])
+
+  n = 2
+  await clock.advance(1300)
+  const two = await pictures('desktop')
+  expect(two.map(p => p.source.png)).toEqual([pic(1), pic(2)])
+
+  n = 3
+  await clock.advance(1300)
+  const three = await pictures('desktop')
+  expect(three.map(p => p.source.png)).toEqual([pic(2), pic(3)])
+
+  // The app reuses a loaded picture only when alt and size match as well.
+  const look = (p: any) => [p.alt, p.columns, p.rows]
+  expect(look(three[0])).toEqual(look(two[1]))
+
+  // Terminals swap a picture in place, so they get one.
+  expect((await pictures('terminal')).map(p => p.source.png)).toEqual([pic(3)])
+})
+
+// A town that is down, on a computer whose Node is where `works` says.
+const asleep = async ($: any, on: any, { env, noted, works, code = 0 }: { env: Record<string, string>; noted?: string; works?: string; code?: number }) => {
+  const clock = mock.clock(on)
+  const urls: string[] = [], ran: string[][] = [], read: string[] = []
+  mock.env(on, env)
+  on('command.register', () => ({ value: { command: 'town' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  on('ui.status', () => ({ value: undefined }))
+  on('http.fetch', (_: any, e: any) => { urls.push(e.url); throw new Error('refused') })
+  on('fs.exists', (_: any, e: any) => ({ value: !e.path.includes('/mod/bin/') }))
+  on('fs.read', (_: any, e: any) => { read.push(e.path); if (noted === undefined) throw new Error('missing'); return { value: noted } })
+  on('process.run', (_: any, e: any) => {
+    ran.push(e.argv)
+    if (e.argv[0] !== works) throw new Error('not found')
+    return { value: { exitCode: code, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const text = JSON.stringify(await ui.findAll({ type: 'Text' }))
+  await ui.unmount()
+  return { urls, ran, read, text }
+}
+
+test('the pane starts the town beside it, with the Node the town noted', async ($, on) => {
+  const r = await asleep($, on, { env: { HOME: '/home/sam', AGENT_TOWN_PORT: '5001' }, noted: '/opt/n/bin/node\n', works: '/opt/n/bin/node' })
+  expect(r.urls[0]).toContain('http://127.0.0.1:5001/api/frame')
+  expect(r.read).toEqual(['/home/sam/.agent-town/node'])
+  expect(r.ran.length).toBe(1)
+  const [node, cli, ...args] = r.ran[0]!
+  expect([node, ...args]).toEqual(['/opt/n/bin/node', 'start', '--background'])
+  expect(cli).toMatch(/\/bin\/agent-town\.js$/)
+})
+
+test('without a note it looks where Node usually lives, then on the PATH', async ($, on) => {
+  const r = await asleep($, on, { env: { HOME: '/home/sam' }, works: 'node' })
+  expect(r.ran.map((a: string[]) => a[0])).toEqual(['/bin/sh', 'node'])
+  expect(r.ran[0]![1]).toMatch(/\/hooks\/run\.sh$/)
+})
+
+test('without Node the pane says so', async ($, on) => {
+  const r = await asleep($, on, { env: { HOME: '/home/sam' }, works: '/bin/sh', code: 127 })
+  expect(r.text).toContain('needs Node.js 18')
+})
+
+test('when nothing can start the town, the pane says what to do', async ($, on) => {
+  const r = await asleep($, on, { env: { HOME: '/home/sam' } })
+  expect(r.text).toContain('In a terminal, run')
+})
+
+test('the pane only switches islands and opens the browser', async ($, on) => {
+  const clock = mock.clock(on), urls: string[] = [], ran: string[][] = []
+  mock.env(on, { HOME: '/home/sam' })
+  on('command.register', () => ({ value: { command: 'town' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.status', () => ({ value: undefined }))
+  on('fs.exists', () => ({ value: true }))
+  on('fs.read', () => ({ value: '/n/node' }))
+  on('process.run', (_, e) => { ran.push([...e.argv]); return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } } })
+  on('http.fetch', (_, e) => { urls.push(e.url); return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ ...frame(urls.length), projects: ['demo', 'other'] }) } } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.findAll({ type: 'Button' })).map(b => (b.props as any).label)).toEqual(['◀', '▶', 'Open in browser'])
+  await ui.press({ key: 'browser' })
+  await clock.settle()
+  expect(ran.at(-1)!.slice(2)).toEqual(['open', '--island', 'demo'])
+  const before = urls.length
+  await ui.press({ key: 'next' })
+  await clock.settle()
+  expect(urls.length).toBe(before + 1)
+  expect(urls.at(-1)).toContain('project=other')
+  await clock.advance(1300) // still one chain of requests, not two
+  expect(urls.length).toBe(before + 2)
+  await ui.unmount()
+})
+
+test('with the pane closed, a line above the prompt shows the town and opens it', async ($, on) => {
+  const clock = mock.clock(on)
+  let isPlaced = true, opened = 0
+  mock.env(on, {})
+  on('command.register', () => ({ value: { command: 'town' } }))
+  on('ui.open', () => { opened++; isPlaced = true; return { value: { isPlaced: true } } })
+  on('ui.panes', () => ({ value: isPlaced ? [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] : [] }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.status', () => ({ value: undefined }))
+  on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify(frame(1)) } }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+
+  const line = (surface: 'desktop' | 'terminal') => $.ui.mount({
+    plugin: 'agent-town', component: 'AbovePrompt', surface,
+    props: { hasSurvey: false, isCollapsed: false, isWorking: false },
+  } as any)
+  const buttons = async (surface: 'desktop' | 'terminal') => {
+    const ui = await line(surface), n = (await ui.findAll({ type: 'Button' })).length
+    await ui.unmount()
+    return n
+  }
+  expect(await buttons('desktop')).toBe(0) // the pane is open
+  isPlaced = false
+  expect(await buttons('terminal')).toBe(0)
+  const ui = await line('desktop')
+  expect(JSON.stringify(await ui.findAll({ type: 'Text' }))).toContain('status 1')
+  const before = opened
+  await ui.press({ key: 'open-town' })
+  await clock.settle()
+  expect(opened).toBe(before + 1)
+  await ui.unmount()
+  expect(await buttons('desktop')).toBe(0)
+})

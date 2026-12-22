@@ -1,0 +1,40 @@
+{
+  "name": "agent-town",
+  "version": "0.1.1",
+  "description": "Your coding agents' real work, drawn as a little island town that grows while you wait.",
+  "type": "module",
+  "bin": {
+    "agent-town": "bin/agent-town.js"
+  },
+  "scripts": {
+    "start": "node bin/agent-town.js start",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "files": [
+    "bin",
+    "src",
+    "web",
+    "hooks",
+    "mod",
+    "!mod/**/*.test.tsx",
+    "!mod/tsconfig.json",
+    "!mod/.claude-plugin/types",
+    ".claude-plugin/plugin.json"
+  ],
+  "keywords": [
+    "claude-code",
+    "agents",
+    "visualization",
+    "hooks",
+    "terminal"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MakeanyTech/AgentTown.git"
+  },
+  "homepage": "https://github.com/MakeanyTech/AgentTown#readme"
+}

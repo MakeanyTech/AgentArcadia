@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Town</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <section id="stage">
+    <canvas id="cv" aria-label="Your agent town"></canvas>
+    <div id="ask" hidden></div>
+    <div id="tip" hidden></div>
+    <div id="empty" hidden>
+      <h2>Your town is waiting</h2>
+      <p>Connect Claude Code once, then every agent run builds your town.</p>
+      <pre><code>agent-town install</code></pre>
+      <p>Or watch a sample session first:</p>
+      <pre><code>agent-town demo</code></pre>
+    </div>
+    <div id="zoom">
+      <button id="zin" aria-label="Zoom in">+</button>
+      <button id="zout" aria-label="Zoom out">&minus;</button>
+      <button id="zfit" aria-label="Show the whole island">Whole island</button>
+    </div>
+  </section>
+  <aside id="side">
+    <header>
+      <h1>Agent Town</h1>
+      <span id="conn" class="conn">Connecting…</span>
+    </header>
+    <nav id="tabs" aria-label="Projects"></nav>
+    <div id="stats"></div>
+    <h2>Agents</h2>
+    <ul id="sessions"></ul>
+    <h2>Town news</h2>
+    <ul id="feed"></ul>
+    <footer>
+      <button id="notify">Notify me when an agent needs me</button>
+      <p>Everything stays on this computer.</p>
+    </footer>
+  </aside>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
