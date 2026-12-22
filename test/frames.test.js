@@ -65,8 +65,24 @@ test('the block viewer draws cells a terminal can show', () => {
   }
   assert.ok(colors.size > 10);
   assert.equal(f.stats.buildings, 12);
+  s.sessions.a = { ...Object.values(s.sessions)[0], sid: 'a', project: 'p', status: 'needs-you', at: { type: 'home' }, last: Date.now() };
+  v.feed(s, null);
+  const w2 = Buffer.from(v.frame({ cols: 61, rows: 20 }).cells, 'base64');
+  let text = ''; for (let i = 0; i < w2.length; i += 12) text += String.fromCharCode(w2.readUInt32LE(i));
+  assert.match(text, /needs you/);
   const empty = createViewer(emptyState(1), { blocks: true }).frame({ cols: 9999, rows: 0 });
   assert.deepEqual([empty.cols, empty.rows, empty.project], [200, 20, null]);
+});
+
+test('a big pane has few enough color pairs for a terminal, and small buildings are never shrunk away', () => {
+  const s = island(120);
+  for (const [cols, rows] of [[200, 60], [40, 13]]) {
+    const w = Buffer.from(createViewer(s, { blocks: true }).frame({ cols, rows }).cells, 'base64'), pairs = new Set();
+    for (let i = 0; i < w.length; i += 12) pairs.add(`${w.readUInt32LE(i + 4)}|${w.readUInt32LE(i + 8)}`);
+    assert.ok(pairs.size <= 1024, `${pairs.size}`);
+  }
+  assert.ok(camera(s.projects.p, 160, 104, null, 0.28).s >= 0.28);
+  assert.ok(camera(s.projects.p, 160, 104, null).s < 0.28);
 });
 
 test('an island is drawn once for everyone, and again when something changes', () => {

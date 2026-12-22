@@ -70,6 +70,7 @@ npm update -g agent-town
 
 - **In the browser:** `agent-town start --open`, or **Open in browser** in the pane. Two fingers move the island, a pinch zooms, and **Whole island** shows it all. When you come back after a few minutes, it replays what your agents did meanwhile in up to 20 seconds; **Skip** goes straight to now.
 - **Beside the chat, in the Claude desktop app:** the picture follows the work, and the arrows switch islands. If you close the pane, a one-line town stays above the prompt, with **Open town** to bring it back (or type `/town`). After a longer run, the pane sums up what happened since your last prompt, and **Watch replay** plays it in the browser.
+- **In [Orca](https://github.com/stablyai/orca):** the pane shows the island in colored blocks, and **Open full view** opens the real thing in Orca's own browser, beside the chat.
 - **In the terminal:** `agent-town tui`, which suits a split pane or a spare tab.
 - **In Claude Code's status line:** `agent-town install --statusline` adds a line like `🏝 my-app · 14 buildings · at the forge · 🔥 1`. If you already have a status line, it is left alone.
 
@@ -111,6 +112,7 @@ src/style.js        what varies between towns: everything random comes from the 
 src/server.js       local HTTP + server-sent events, serves web/
 src/store.js        state.json, events.jsonl, offline inbox
 src/away.js         each island as you last saw it (seen.json), and what happened since
+src/open.js         opens the page, in Orca's own browser when inside Orca
 src/replay.js       sums that up in words, and times its events for a short replay
 src/install.js      add or remove hooks and the status line in a settings file
 src/tui/            terminal town: block pixels, frame layout, app loop, image protocol

@@ -46,7 +46,9 @@ export function isoSpot(p, at, idx = 0) {
 
 // Small islands fit the view. Big ones are shown close up around `focus`.
 // `fits` says which it was.
-export function camera(p, W, H, focus) {
+// `least`, when given, is the smallest scale that can still be made out: the
+// whole island is shown down to that.
+export function camera(p, W, H, focus, least = 0) {
   // The land's own outline: it rarely fills the rectangle it was cut from.
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const key of landOf(p, bounds(p))) {
@@ -57,9 +59,9 @@ export function camera(p, W, H, focus) {
   minX -= SHORE; maxX += SHORE;
   minY -= 120; maxY += SHORE + D; // room for tall buildings, and the cliff
   let s = Math.min(W / (maxX - minX), H / (maxY - minY));
-  const sMin = W / (15 * 64), sMax = (W * 0.16) / 64;
+  const sMin = least || W / (15 * 64), sMax = (W * 0.16) / 64;
   s = Math.min(s, sMax);
-  const fits = s >= sMin * 0.75; // a little small is better than cut off
+  const fits = s >= (least || sMin * 0.75); // a little small is better than cut off
   let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
   if (!fits) {
     s = sMin;

@@ -215,9 +215,12 @@ test('with the pane closed, a line above the prompt shows the town and opens it'
   expect(await buttons('desktop')).toBe(0)
 })
 
-test('a terminal without pictures gets the island as colored cells', async ($, on) => {
+for (const [name, env, open] of [
+  ['a terminal without pictures', { TERM: 'xterm-256color', TERM_PROGRAM: 'Apple_Terminal' }, 'Open in browser'],
+  ['Orca, whatever TERM says,', { TERM: 'xterm-kitty', TERM_PROGRAM: 'Orca' }, 'Open full view'],
+] as const) test(`${name} gets the island as colored cells`, async ($, on) => {
   const clock = mock.clock(on), urls: string[] = []
-  mock.env(on, { TERM: 'xterm-256color', TERM_PROGRAM: 'Apple_Terminal' })
+  mock.env(on, env)
   on('command.register', () => ({ value: { command: 'town' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.panes', () => ({ value: [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] }))
@@ -238,7 +241,7 @@ test('a terminal without pictures gets the island as colored cells', async ($, o
   expect(urls.every(u => u.includes('cols='))).toBe(true)
   // Every word has a color of its own: a terminal's default can be unreadable.
   const texts = await ui.findAll({ type: 'Text' })
-  expect(texts.some(t => JSON.stringify(t).includes('Open in browser'))).toBe(true)
+  expect(texts.some(t => JSON.stringify(t).includes(open))).toBe(true)
   expect(texts.filter(t => !(t.props as any).color && !(t.props as any).dimColor).length).toBe(0)
   await clock.advance(1300)
   expect(urls.at(-1)).toContain('cols=40') // the pane's own width

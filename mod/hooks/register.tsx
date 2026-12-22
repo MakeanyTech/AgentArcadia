@@ -98,6 +98,9 @@ async function kindFor($: EngineInterface, surface: string, isFullscreen?: boole
   if (surface !== 'terminal') return 'png'
   if (await $.env.get('TMUX')) return 'cells'
   const program = await $.env.get('TERM_PROGRAM')
+  // Orca can show pictures, but Claude Code does not send it any: it goes by the
+  // name a terminal reports. Its browser, beside the chat, shows the town in full.
+  if (program === 'Orca') return 'cells'
   if (program === 'ghostty' || (await $.env.get('TERM')) === 'xterm-kitty') return 'png'
   const [major, minor] = String((await $.env.get('TERM_PROGRAM_VERSION')) ?? '').split('.').map(Number)
   return program === 'iTerm.app' && isFullscreen && (major! > 3 || (major === 3 && minor! >= 5)) ? 'png' : 'cells'
@@ -218,6 +221,7 @@ export const register: Register = on => {
     const cols = width - 2
     const rows = Math.max(8, Math.round(cols * 0.3))
     const chosen = await read($, pick)
+    const isOrca = e.surface === 'terminal' && (await $.env.get('TERM_PROGRAM')) === 'Orca'
     // Without a color a terminal uses its own, which can be black on Claude
     // Code's dark theme. A Button takes its color from the Text inside it.
     const press = (key: string, label: string, onPress: () => Promise<void>, plain?: true) => (e.surface === 'terminal'
@@ -255,7 +259,7 @@ export const register: Register = on => {
           {chosen
             ? press('follow', 'Follow activity', async () => { await update($, pick, () => null); $.ui.invalidate('ui.render'); lookNow() }, true)
             : names.length > 1 && <Text dimColor>following activity</Text>}
-          {f.project && press('browser', 'Open in browser', async () => { if (!(await town($, 'open', '--island', f.project!))) $.ui.toast('Could not open the browser') }, true)}
+          {f.project && press('browser', isOrca ? 'Open full view' : 'Open in browser', async () => { if (!(await town($, 'open', '--island', f.project!))) $.ui.toast('Could not open the browser') }, true)}
         </Box>
         {kind === 'cells' && e.surface === 'terminal'
           ? (() => { const { Raster } = $.ui.resolve(e); return <Raster key="cells" {...grid!} /> })()

@@ -4,18 +4,17 @@
 import crypto from 'node:crypto';
 import { createModel, update, step } from './tui/app.js';
 import { townView, projectNames, emptyMessage } from './tui/frame.js';
-import { Canvas } from './tui/pixels.js';
 import { Grid, DEFAULT } from './tui/screen.js';
-import { drawTown, SEA } from './tui/scene.js';
 import { Raster } from './gfx/raster.js';
 import { drawIsoTown, isoSpot, camera } from './gfx/iso.js';
+import { CELL_W, CELL_H, fitCells } from './gfx/cells.js';
 import { encodePNG } from './gfx/png.js';
 import { describe, ago } from './town.js';
 import { statusLine } from './statusline.js';
 
 const MAX_PX = 1.2e6;
 const MAX_ALERTS = 20;
-const MOVING = 200, ACTIVE = 1000, QUIET = 10_000; // see freshFor
+const ACTIVE = 1000, QUIET = 10_000; // see freshFor
 const isNight = () => { const h = new Date().getHours(); return h >= 19 || h < 7; };
 const base = f => String(f || '').split('/').pop();
 
@@ -47,12 +46,12 @@ export function fitSize(w, h) {
 // forge or library leaves it alone, and then it glides. `f` is what the last
 // call returned; `goal` is a tile, or null to stay put; `t` is in seconds.
 const EDGE = 0.2, SETTLE = 1.5, REST = 4;
-export function follow(f, p, W, H, goal, t) {
+export function follow(f, p, W, H, goal, t, least = 0) {
   if (!f) return { at: goal, to: goal, t, moved: t, out: null };
   f = { ...f };
   if (goal && !f.to) f.at = f.to = goal;
   else if (goal) {
-    const c = camera(p, W, H, f.to), x = (goal[0] - goal[1]) * 32 * c.s + c.tx, y = (goal[0] + goal[1]) * 16 * c.s + c.ty;
+    const c = camera(p, W, H, f.to, least), x = (goal[0] - goal[1]) * 32 * c.s + c.tx, y = (goal[0] + goal[1]) * 16 * c.s + c.ty;
     const inside = c.fits || (x > W * EDGE && x < W * (1 - EDGE) && y > H * EDGE && y < H * (1 - EDGE));
     if (inside) f.out = null;
     else {
@@ -79,38 +78,34 @@ const lastBuilt = p => {
   return b ? [b.x + 0.5, b.y + 0.5] : null;
 };
 
-// The town as colored text cells, for terminals that cannot show pictures.
-// Three numbers per cell: character, text color, background.
+// The drawing as text cells, for terminals that cannot show pictures, with
+// words on top. Three numbers per cell: character, text color, background.
 const NO_COLOR = 0x01000000;
-const narrow = ch => { const c = ch.codePointAt(0); return (c >= 0x20 && c < 0x7f) || (c > 0xa0 && c < 0x180 && c !== 0xad) || ch === '▀' || ch === '●' ? c : 0xb7; };
-export function drawCells(view, cols, rows, empty = false) {
-  const cv = new Canvas(cols, rows * 2, SEA), g = new Grid(cols, rows);
-  const { overlays } = drawTown(cv, view);
-  g.blit(cv, 0, 0);
-  for (const o of overlays) {
-    const row = Math.floor(o.y / 2);
-    if (row < 0 || row >= rows) continue;
-    let col = Math.max(0, Math.min(cols - [...o.text].length - (o.dot ? 1 : 0), o.x));
-    if (o.dot !== undefined) g.put(col++, row, '●', o.dot, o.bg);
-    g.text(col, row, o.text, { fg: o.fg, bg: o.bg });
+const narrow = ch => { const c = ch.codePointAt(0); return (c >= 0x20 && c < 0x7f) || (c > 0xa0 && c < 0x180 && c !== 0xad) ? c : 0xb7; };
+const LEAST = 0.28; // a tile is then about 4 cells wide
+function toCells(raster, overlays, cols, rows, empty) {
+  const words = fitCells(raster.px, cols, rows), g = new Grid(cols, rows);
+  for (const c of g.ch.keys()) g.ch[c] = '';
+  for (const o of overlays) if (o.kind === 'alert') {
+    const row = Math.floor(o.y / CELL_H), col = Math.max(0, Math.min(cols - o.text.length, Math.round(o.x / CELL_W - o.text.length / 2)));
+    if (row >= 0 && row < rows) g.text(col, row, o.text, { fg: 0xffffff, bg: 0xe5484d });
   }
   if (empty) emptyMessage(g, 0, 0, cols, rows);
-  const out = Buffer.alloc(cols * rows * 12), color = c => (c === DEFAULT ? NO_COLOR : c);
-  for (let i = 0; i < cols * rows; i++) {
-    out.writeUInt32LE(narrow(g.ch[i]), i * 12);
-    out.writeUInt32LE(color(g.fg[i]), i * 12 + 4);
-    out.writeUInt32LE(color(g.bg[i]), i * 12 + 8);
-  }
+  const color = c => (c === DEFAULT ? NO_COLOR : c);
+  g.ch.forEach((ch, c) => { if (ch) { words[c * 3] = narrow(ch); words[c * 3 + 1] = color(g.fg[c]); words[c * 3 + 2] = color(g.bg[c]); } });
+  const out = Buffer.alloc(words.length * 4);
+  words.forEach((w, k) => out.writeUInt32LE(w, k * 4));
   return out;
 }
 
 const hashOf = data => crypto.createHash('sha1').update(data).digest('hex').slice(0, 16);
 const between = (v, lo, hi, or) => Math.max(lo, Math.min(hi, Math.round(Number(v) || or)));
 
-// `blocks` makes a viewer for drawCells, whose workers stand elsewhere.
+// `blocks` makes a viewer that draws text cells in place of pictures.
 export function createViewer(initial, { blocks = false } = {}) {
+  const MOVING = blocks ? 400 : 200; // ms; blocks cost more to draw and show less
   const model = createModel();
-  if (!blocks) model.spot = isoSpot;
+  model.spot = isoSpot;
   update(model, initial, null);
   let last = performance.now(), seq = 0;
   const alerts = [];
@@ -118,7 +113,6 @@ export function createViewer(initial, { blocks = false } = {}) {
   const cache = new Map(); // project+size → the last drawing, shared by everyone who asks
   const changes = new Map(); // project → how many events it has had
   const cams = new Map(); // project+size → where the view is
-  const spots = new Map(); // project → where the block view last looked
 
   function feed(state, event) {
     update(model, state, event);
@@ -144,29 +138,31 @@ export function createViewer(initial, { blocks = false } = {}) {
     return p && (p.forgeFire || Object.values(p.buildings).some(b => b.fire)) ? ACTIVE : QUIET;
   }
 
+  // Draws the island into `raster` and says what goes on top of it.
+  function draw(name, p, W, H, least = 0) {
+    if (!raster || raster.w !== W || raster.h !== H) raster = new Raster(W, H);
+    let cam = camera(p, W, H, null, least), gliding = false;
+    if (p && !cam.fits) {
+      const spot = `${name}|${W}x${H}`, had = cams.get(spot);
+      const f = follow(had, p, W, H, workSpot(model, name) || (had ? null : lastBuilt(p)), model.t, least);
+      if (!had && cams.size > 50) cams.clear();
+      cams.set(spot, f);
+      cam = camera(p, W, H, f.at, least);
+      gliding = f.at !== f.to;
+    }
+    return { gliding, ...drawIsoTown(raster, { ...townView(model, name), cam }) };
+  }
+
   function cellPicture(name, p, { cols, rows }) {
     cols = between(cols, 20, 200, 60); rows = between(rows, 6, 80, 20);
-    const focus = p ? workSpot(model, name) || spots.get(name) || lastBuilt(p) : null;
-    if (focus) spots.set(name, focus);
-    const cells = drawCells({ ...townView(model, name), focus }, cols, rows, !name);
-    return { id: hashOf(cells), cells: cells.toString('base64'), cols, rows, gliding: false };
+    const { overlays, gliding } = draw(name, p, cols * CELL_W, rows * CELL_H, LEAST);
+    const cells = toCells(raster, overlays, cols, rows, !name);
+    return { id: hashOf(cells), cells: cells.toString('base64'), cols, rows, gliding };
   }
 
   function picture(name, p, { w, h }) {
-    const [W, H] = fitSize(w, h);
-    if (!raster || raster.w !== W || raster.h !== H) raster = new Raster(W, H);
-    let cam = camera(p, W, H, null), gliding = false;
-    if (p && !cam.fits) {
-      const spot = `${name}|${W}x${H}`, had = cams.get(spot);
-      const f = follow(had, p, W, H, workSpot(model, name) || (had ? null : lastBuilt(p)), model.t);
-      if (!had && cams.size > 50) cams.clear();
-      cams.set(spot, f);
-      cam = camera(p, W, H, f.at);
-      gliding = f.at !== f.to;
-    }
-    drawIsoTown(raster, { ...townView(model, name), cam });
-    const id = hashOf(raster.px), png = encodePNG(W, H, raster.px).toString('base64');
-    return { id, png, w: W, h: H, gliding };
+    const [W, H] = fitSize(w, h), { gliding } = draw(name, p, W, H);
+    return { id: hashOf(raster.px), png: encodePNG(W, H, raster.px).toString('base64'), w: W, h: H, gliding };
   }
 
   // One frame plus everything a pane shows beside it.

@@ -72,7 +72,7 @@ switch (cmd) {
     town.server.listen(port(), '127.0.0.1', () => {
       console.log(`Agent Town is running at ${url()}`);
       console.log(`Data: ${homeDir()}   Stop with Ctrl+C`);
-      if (flag('--open') && process.platform === 'darwin') spawn('open', [url()], { stdio: 'ignore', detached: true }).unref();
+      if (flag('--open')) import('../src/open.js').then(m => m.openPage(url())).then(ok => { if (!ok) console.log(`Open this page in your browser: ${url()}`); });
     });
     town.server.on('error', err => { console.error(`Could not start: ${err.message}`); process.exit(1); });
     const stop = async () => { await town.close(); process.exit(0); };
@@ -85,8 +85,8 @@ switch (cmd) {
     for (let i = 0; i < 20 && !(await ping()); i++) await new Promise(r => setTimeout(r, 150));
     const island = flag('--island');
     const page = url() + (typeof island === 'string' ? `/?island=${encodeURIComponent(island)}${flag('--replay') ? '&replay=prompt' : ''}` : '');
-    const [run, ...args] = process.platform === 'darwin' ? ['open', page] : process.platform === 'win32' ? ['rundll32', 'url.dll,FileProtocolHandler', page] : ['xdg-open', page];
-    const ok = await new Promise(r => { const c = spawn(run, args, { stdio: 'ignore' }); c.on('error', () => r(false)); c.on('close', code => r(code === 0)); });
+    const { openPage } = await import('../src/open.js');
+    const ok = await openPage(page);
     if (!ok) { console.error(`Open this page in your browser: ${page}`); process.exit(1); }
     break;
   }
