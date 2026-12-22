@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { follow, createViewer } from '../src/frames.js';
 import { apply, emptyState } from '../src/town.js';
-import { camera } from '../src/gfx/iso.js';
+import { bounds, camera } from '../src/gfx/iso.js';
+import { landOf } from '../src/style.js';
 
 const W = 480, H = 288;
 function island(files) {
@@ -81,4 +82,18 @@ test('an island is drawn once for everyone, and again when something changes', (
   assert.ok(c.png);
   const words = v.frame({ ...size, pic: false });
   assert.deepEqual([words.id, words.png, words.stats.buildings], [undefined, undefined, 13]);
+});
+
+test('the view is centered on the land, and never cuts one side while showing sea on the other', () => {
+  for (let seed = 1; seed <= 40; seed++) for (const files of [0, 12, 34, 300]) {
+    const s = emptyState(seed);
+    apply(s, { ts: 1e12, ev: 'SessionStart', sid: 'a', project: 'p' });
+    for (let i = 0; i < files; i++) apply(s, { ts: 1e12 + i, ev: 'PostToolUse', kind: 'write', file: `d${i % Math.ceil(files / 6)}/f${i}.js`, lines: 40, sid: 'a', project: 'p' });
+    const p = s.projects.p, xs = [...landOf(p, bounds(p))].flatMap(k => { const [x, y] = k.split(',').map(Number); return [(x - y) * 32 - 32, (x - y) * 32 + 32]; });
+    for (const at of [null, [0, 0], [9, -9], [-9, 9]]) {
+      const c = camera(p, W, H, at), left = Math.min(...xs) * c.s + c.tx, right = W - (Math.max(...xs) * c.s + c.tx);
+      if (c.fits) assert.ok(left >= 0 && Math.abs(left - right) < 1, `seed ${seed}, ${files} files: ${left} and ${right}`);
+      else assert.ok(left <= 40 * c.s + 1 && right <= 40 * c.s + 1, `seed ${seed}, ${files} files: ${left} and ${right}`);
+    }
+  }
 });

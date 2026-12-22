@@ -28,6 +28,7 @@ const ctr = (gx, gy) => iso(gx + 0.5, gy + 0.5);
 const up = (p, h) => [p[0], p[1] - h];
 const L = (a, b, k) => a + (b - a) * k;
 const D = 22; // island cliff depth
+const SHORE = 40; // sea shown around the land
 
 export const bounds = p => boundsOf(p, 4, 2);
 
@@ -46,10 +47,15 @@ export function isoSpot(p, at, idx = 0) {
 // Small islands fit the view. Big ones are shown close up around `focus`.
 // `fits` says which it was.
 export function camera(p, W, H, focus) {
-  const b = bounds(p);
-  const pts = [iso(b.x0 - 1, b.y0 - 1), iso(b.x1 + 1, b.y0 - 1), iso(b.x1 + 1, b.y1 + 1), iso(b.x0 - 1, b.y1 + 1)];
-  const minX = Math.min(...pts.map(q => q[0])), maxX = Math.max(...pts.map(q => q[0]));
-  const minY = Math.min(...pts.map(q => q[1])) - 120, maxY = Math.max(...pts.map(q => q[1])) + D + 10;
+  // The land's own outline: it rarely fills the rectangle it was cut from.
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const key of landOf(p, bounds(p))) {
+    const [gx, gy] = key.split(',').map(Number), [x, y] = iso(gx, gy); // the tile's top corner
+    minX = Math.min(minX, x - 32); maxX = Math.max(maxX, x + 32);
+    minY = Math.min(minY, y); maxY = Math.max(maxY, y + 32);
+  }
+  minX -= SHORE; maxX += SHORE;
+  minY -= 120; maxY += SHORE + D; // room for tall buildings, and the cliff
   let s = Math.min(W / (maxX - minX), H / (maxY - minY));
   const sMin = W / (15 * 64), sMax = (W * 0.16) / 64;
   s = Math.min(s, sMax);
