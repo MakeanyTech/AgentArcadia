@@ -43,7 +43,7 @@ test('files outside the project are filed under (outside)', () => {
   assert.equal(e.file, '(outside)/hosts');
 });
 
-test('prompts are trimmed and errors shortened', () => {
+test('prompts are trimmed', () => {
   const e = normalize({ hook_event_name: 'UserPromptSubmit', session_id: 'a', cwd: '/work/shop', prompt: '  add   a\n reset flow  ' + 'x'.repeat(300) }, { rootOf });
   assert.ok(e.prompt.startsWith('add a reset flow'));
   assert.equal(e.prompt.length, 120);

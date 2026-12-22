@@ -22,10 +22,32 @@ export function saveState(state) {
 export function appendEvent(e) {
   const f = files.events();
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.appendFileSync(f, JSON.stringify(e) + '\n');
+  const line = JSON.stringify(e) + '\n';
+  fs.appendFileSync(f, line);
+  return Buffer.byteLength(line);
 }
 
-// Raw hook payloads that arrived while the town was not running.
+// Up to 0.1.4 the start of a failed tool's error message was saved too. Removes
+// it, and returns true when there was any.
+export function dropErrors() {
+  const f = files.events();
+  try {
+    const text = fs.readFileSync(f, 'utf8');
+    if (!text.includes('"error":')) return false;
+    let found = false;
+    const lines = text.split('\n').map(l => {
+      if (!l.includes('"error":')) return l;
+      try { const { error, ...e } = JSON.parse(l); if (error === undefined) return l; found = true; return JSON.stringify(e); } catch { return l; }
+    });
+    if (!found) return false;
+    const tmp = `${f}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, lines.join('\n'), { mode: fs.statSync(f).mode & 0o777 });
+    fs.renameSync(tmp, f);
+    return true;
+  } catch { return false; }
+}
+
+// Events that arrived while the town was not running, as slim() leaves them.
 export function appendInbox(raw) {
   const f = files.inbox();
   fs.mkdirSync(path.dirname(f), { recursive: true });

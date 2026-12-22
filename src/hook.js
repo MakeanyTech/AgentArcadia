@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { noteNode, port } from './paths.js';
 import { appendInbox } from './store.js';
-import { toolKind } from './normalize.js';
+import { slim, toolKind } from './normalize.js';
 
 const CLI = fileURLToPath(new URL('../bin/agent-town.js', import.meta.url));
 
@@ -44,7 +44,7 @@ export async function runHook() {
       raw.town_changed = await commandChanges(raw).catch(() => []);
     }
     const body = JSON.stringify(raw);
-    if (!(await post(body))) appendInbox(raw);
+    if (!(await post(body))) { const e = slim(raw); if (e) appendInbox(e); }
     else if (raw.hook_event_name === 'SessionStart') {
       const { runningIsOlder } = await import('./version.js');
       if (await runningIsOlder()) spawn(process.execPath, [CLI, 'start', '--background'], { stdio: 'ignore', detached: true, windowsHide: true }).unref();

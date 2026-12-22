@@ -5,15 +5,17 @@ import { fileURLToPath } from 'node:url';
 import { normalize } from './normalize.js';
 import { apply, emptyState, ensureSeeds } from './town.js';
 import { newSeed } from './style.js';
-import { loadState, saveState, appendEvent, drainInbox } from './store.js';
+import { loadState, saveState, appendEvent, drainInbox, dropErrors } from './store.js';
 import { createViewer } from './frames.js';
 import { createSeen } from './seen.js';
+import { createAway } from './away.js';
+import { files } from './paths.js';
 import { VERSION } from './version.js';
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 // The browser draws with the same code as the other views. Only these files are shared.
-const SHARED = new Set(['/src/town.js', '/src/style.js', '/src/gfx/iso.js', '/src/tui/pixels.js']);
+const SHARED = new Set(['/src/town.js', '/src/style.js', '/src/replay.js', '/src/gfx/iso.js', '/src/tui/pixels.js']);
 const MAX_BODY = 2 * 1024 * 1024;
 
 export function createTown({ persist = true, onQuit = null } = {}) {
@@ -23,6 +25,9 @@ export function createTown({ persist = true, onQuit = null } = {}) {
   const clients = new Set();
   let saveTimer = null;
   const isRepeat = createSeen();
+  // Before anything notes a place in the history, which this moves.
+  if (persist && dropErrors()) fs.rmSync(files.seen(), { force: true });
+  const away = createAway({ persist });
   let blockViewer = null; // the same, for ?cols=
   let viewer = null; // made on the first /api/frame request
 
@@ -31,12 +36,13 @@ export function createTown({ persist = true, onQuit = null } = {}) {
     saveTimer = setTimeout(() => { saveTimer = null; saveState(state); }, 400);
   };
 
-  function ingest(raw) {
-    const e = normalize(raw);
+  function ingest(raw, waited = false) {
+    const e = waited && raw && raw.town_event ? raw.town_event : normalize(raw);
     if (!e) return null;
     if (isRepeat(raw)) return e;
     state = apply(state, e);
-    if (persist) appendEvent(e);
+    away.add(e, persist ? appendEvent(e) : 0);
+    if (e.ev === 'UserPromptSubmit') away.mark('prompt', state, e.project, e.ts);
     scheduleSave();
     for (const v of [viewer, blockViewer]) if (v) v.feed(state, e);
     const msg = `event: town\ndata: ${JSON.stringify({ event: e, state })}\n\n`;
@@ -44,7 +50,7 @@ export function createTown({ persist = true, onQuit = null } = {}) {
     return e;
   }
 
-  if (persist) for (const raw of drainInbox()) ingest(raw);
+  if (persist) for (const raw of drainInbox()) ingest(raw, true);
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -74,8 +80,20 @@ export function createTown({ persist = true, onQuit = null } = {}) {
     if (req.method === 'GET' && url.pathname === '/api/frame') {
       const q = url.searchParams, v = q.has('cols') ? (blockViewer ||= createViewer(state, { blocks: true })) : (viewer ||= createViewer(state));
       const body = v.frame({ pic: q.get('pic') !== '0', w: q.get('w'), h: q.get('h'), cols: q.get('cols'), rows: q.get('rows'), project: q.get('project') || undefined, since: q.get('since') || undefined, after: q.get('after') });
+      body.recap = body.project ? away.recap(state, body.project) : null;
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(JSON.stringify(body));
+      return;
+    }
+    // What happened on an island since it was last seen, and "I see it now".
+    if (url.pathname === '/api/replay' && req.method === 'GET') {
+      const who = url.searchParams.get('since') === 'prompt' ? 'prompt' : 'page';
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(away.replay(who, state, url.searchParams.get('project') || '')));
+      return;
+    }
+    if (url.pathname === '/api/seen' && req.method === 'POST') {
+      res.writeHead(away.mark('page', state, url.searchParams.get('project') || '') ? 204 : 404).end();
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/stream') {
@@ -100,6 +118,7 @@ export function createTown({ persist = true, onQuit = null } = {}) {
 
   const close = () => new Promise(r => {
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; if (persist) saveState(state); }
+    away.close();
     for (const c of clients) c.end();
     server.close(() => r());
   });

@@ -16,6 +16,7 @@ export function port() {
 export const files = {
   state: () => path.join(homeDir(), 'state.json'),
   events: () => path.join(homeDir(), 'events.jsonl'),
+  seen: () => path.join(homeDir(), 'seen.json'),
   inbox: () => path.join(homeDir(), 'inbox.jsonl'),
   node: () => path.join(homeDir(), 'node'),
 };

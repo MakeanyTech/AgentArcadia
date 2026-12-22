@@ -16,8 +16,10 @@ const HELP = `agent-town: your coding agents' work, drawn as a little island tow
 Usage:
   agent-town start [--open]       Run the town at ${url()}
                                   (--background keeps it running on its own)
-  agent-town open [--island <name>]
+  agent-town open [--island <name>] [--replay]
                                   Open the town in your browser
+                                  (--replay plays what happened there since
+                                  your last prompt)
   agent-town install [--settings <file>]
                                   Add the town's hooks to Claude Code
                                   (default: ~/.claude/settings.json)
@@ -82,7 +84,7 @@ switch (cmd) {
     if (!(await ping())) spawn(process.execPath, [SELF, 'start'], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
     for (let i = 0; i < 20 && !(await ping()); i++) await new Promise(r => setTimeout(r, 150));
     const island = flag('--island');
-    const page = url() + (typeof island === 'string' ? `/?island=${encodeURIComponent(island)}` : '');
+    const page = url() + (typeof island === 'string' ? `/?island=${encodeURIComponent(island)}${flag('--replay') ? '&replay=prompt' : ''}` : '');
     const [run, ...args] = process.platform === 'darwin' ? ['open', page] : process.platform === 'win32' ? ['rundll32', 'url.dll,FileProtocolHandler', page] : ['xdg-open', page];
     const ok = await new Promise(r => { const c = spawn(run, args, { stdio: 'ignore' }); c.on('error', () => r(false)); c.on('close', code => r(code === 0)); });
     if (!ok) { console.error(`Open this page in your browser: ${page}`); process.exit(1); }

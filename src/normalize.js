@@ -86,6 +86,15 @@ export function linesChanged(input = {}, response) {
   return typeof whole === 'string' ? linesOf(whole).length : undefined;
 }
 
+// The same event as it may wait on disk for a town that is not running: what the
+// town needs, and what tells a repeat, without contents, commands or output.
+export function slim(raw) {
+  const event = normalize(raw);
+  if (!event) return null;
+  const { hook_event_name, session_id, tool_use_id, notification_type, source, reason } = raw;
+  return { hook_event_name, session_id, tool_use_id, notification_type, source, reason, prompt: event.prompt, ts: event.ts, town_event: event };
+}
+
 export function normalize(raw, { now = Date.now(), rootOf = findRoot, repoOf = mainRepo } = {}) {
   if (!raw || typeof raw !== 'object' || typeof raw.hook_event_name !== 'string') return null;
   const root = rootOf(raw.cwd || '');
@@ -121,6 +130,5 @@ export function normalize(raw, { now = Date.now(), rootOf = findRoot, repoOf = m
   }
   if (raw.prompt) e.prompt = clip(raw.prompt, 120);
   if (raw.notification_type) e.ntype = String(raw.notification_type);
-  if (raw.error) e.error = clip(String(raw.error), 160);
   return e;
 }

@@ -65,6 +65,7 @@ type Frame = {
   needsYou: boolean
   feed: { text: string; kind: string; ago: string }[]
   status: string
+  recap?: string | null // what happened since the last prompt; an older town has none
   alerts: { seq: number; kind: string; project: string; text: string }[]
   seq: number
 }
@@ -270,6 +271,12 @@ export const register: Register = on => {
           )
           : <Image key="town" source={{ png: png! }} columns={cols} rows={rows} alt={ALT} />}
         {f.needsYou && <Text color="#e5484d" bold>👋 An agent is waving: it needs you</Text>}
+        {f.recap && (
+          <Box flexDirection="row" flexWrap="wrap" gap={1} alignItems="center">
+            <Text color="text">Since your last prompt: {f.recap}</Text>
+            {press('replay', 'Watch replay', async () => { if (!(await town($, 'open', '--island', f.project!, '--replay'))) $.ui.toast('Could not open the browser') }, true)}
+          </Box>
+        )}
         {!f.project && <Text dimColor>Start a Claude Code session in any project: its island appears here as the agent works.</Text>}
         {f.stats && (
           <Text dimColor>

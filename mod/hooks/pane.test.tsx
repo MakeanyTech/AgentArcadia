@@ -63,6 +63,36 @@ test('on the desktop the last picture stays behind the new one, unchanged', asyn
   expect((await pictures('terminal')).map(p => p.source.png)).toEqual([pic(3)])
 })
 
+test('the pane sums up a longer run and offers its replay', async ($, on) => {
+  let recap: string | null = '2 new buildings · tests passed'
+  const clock = mock.clock(on)
+  const ran: string[][] = []
+  mock.env(on, { TERM: 'xterm-kitty' })
+  on('command.register', () => ({ value: { command: 'town' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.status', () => ({ value: undefined }))
+  on('fs.exists', () => ({ value: true }))
+  on('fs.read', () => ({ value: '/node' }))
+  on('process.run', (_: any, e: any) => { ran.push([...e.argv]); return { value: { exitCode: 0, stdout: '', stderr: '' } } })
+  on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ ...frame(1), recap }) } }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(JSON.stringify(await ui.findAll({ type: 'Text' }))).toContain('2 new buildings · tests passed')
+  await ui.press({ key: 'replay' })
+  expect(ran.at(-1)!.slice(-4)).toEqual(['open', '--island', 'demo', '--replay'])
+  await ui.unmount()
+
+  recap = null
+  await clock.advance(1300)
+  const later = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await later.findAll({ type: 'Button', key: 'replay' })).length).toBe(0)
+  await later.unmount()
+})
+
 // A town that is down, on a computer whose Node is where `works` says.
 const asleep = async ($: any, on: any, { env, noted, works, code = 0 }: { env: Record<string, string>; noted?: string; works?: string; code?: number }) => {
   const clock = mock.clock(on)

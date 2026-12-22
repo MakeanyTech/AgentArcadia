@@ -68,8 +68,8 @@ npm update -g agent-town
 
 ## Look at the town
 
-- **In the browser:** `agent-town start --open`, or **Open in browser** in the pane. Two fingers move the island, a pinch zooms, and **Whole island** shows it all.
-- **Beside the chat, in the Claude desktop app:** the picture follows the work, and the arrows switch islands. If you close the pane, a one-line town stays above the prompt, with **Open town** to bring it back (or type `/town`).
+- **In the browser:** `agent-town start --open`, or **Open in browser** in the pane. Two fingers move the island, a pinch zooms, and **Whole island** shows it all. When you come back after a few minutes, it replays what your agents did meanwhile in up to 20 seconds; **Skip** goes straight to now.
+- **Beside the chat, in the Claude desktop app:** the picture follows the work, and the arrows switch islands. If you close the pane, a one-line town stays above the prompt, with **Open town** to bring it back (or type `/town`). After a longer run, the pane sums up what happened since your last prompt, and **Watch replay** plays it in the browser.
 - **In the terminal:** `agent-town tui`, which suits a split pane or a spare tab.
 - **In Claude Code's status line:** `agent-town install --statusline` adds a line like `🏝 my-app · 14 buildings · at the forge · 🔥 1`. If you already have a status line, it is left alone.
 
@@ -96,7 +96,7 @@ Your towns stay in `~/.agent-town/` until you delete that folder.
 ## Privacy and safety
 
 - The server listens only on `127.0.0.1`. Nothing is sent anywhere else.
-- The town stores only what it draws: the project folder name, file paths relative to the project, a random number that decides how your town looks, the tool name, how many lines changed, whether a command looked like a test, the first 120 characters of your prompt, and timestamps. It does not store file contents, commands, or command output. After a command, the hook asks git which files changed while it ran and by how many lines (it counts the lines itself in files git doesn't track). Only names, times and counts are passed on.
+- The town stores only what it draws: the project folder name, file paths relative to the project, a random number that decides how your town looks, the tool name, how many lines changed, whether a command looked like a test, the first 120 characters of your prompt, and timestamps. It does not store file contents, commands, command output or error messages, also not while events wait for the town to start. After a command, the hook asks git which files changed while it ran and by how many lines (it counts the lines itself in files git doesn't track). Only names, times and counts are passed on.
 - The hook prints nothing and always exits 0, so it can't block or change what the agent does. Tool events run asynchronously. The end-of-turn events (Stop, SessionEnd) run in the foreground, take at most about 400 ms, and are skipped if the town isn't running.
 - Data lives in `~/.agent-town/` (override with `AGENT_TOWN_HOME`). The port is 4917 (override with `AGENT_TOWN_PORT`).
 
@@ -110,6 +110,8 @@ src/changes.js      which files a shell command changed
 src/style.js        what varies between towns: everything random comes from the island's seed
 src/server.js       local HTTP + server-sent events, serves web/
 src/store.js        state.json, events.jsonl, offline inbox
+src/away.js         each island as you last saw it (seen.json), and what happened since
+src/replay.js       sums that up in words, and times its events for a short replay
 src/install.js      add or remove hooks and the status line in a settings file
 src/tui/            terminal town: block pixels, frame layout, app loop, image protocol
 src/gfx/            isometric scene (shared with the browser), anti-aliased rasterizer, PNG encoder

@@ -102,5 +102,5 @@ test('the hook reports changed files even while the town is closed', async () =>
     c.stdin.end(JSON.stringify({ hook_event_name: 'PostToolUse', session_id: 's', cwd: path.join(dir, 'src'), tool_name: 'Bash', tool_input: { command: 'x' }, duration_ms: 100 }));
   });
   assert.deepEqual(out, [0, '']);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, 'inbox.jsonl'), 'utf8')).town_changed.map(c => c.file), ['src/a.js']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, 'inbox.jsonl'), 'utf8')).town_event.files.map(c => c.file), ['src/a.js']);
 });

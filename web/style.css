@@ -44,6 +44,13 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 #zoom button{background:rgba(255,255,255,.92);color:#13191f;border-color:transparent;min-width:40px}
 #ask{position:absolute;left:50%;top:16px;transform:translateX(-50%);background:#fff;color:#13191f;border-radius:14px;padding:10px 16px;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.18);max-width:calc(100% - 32px);text-align:center}
 #ask::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:#e5484d;margin-right:8px}
+#away{position:absolute;left:14px;top:14px;display:flex;align-items:center;gap:8px;background:#fff;color:#13191f;border-radius:14px;padding:12px 14px 14px;box-shadow:0 6px 24px rgba(0,0,0,.18);max-width:min(520px,calc(100% - 28px));overflow:hidden}
+#away[hidden]{display:none}
+#away:not([hidden])~#ask{top:104px}
+#away b{display:block;font-size:14px}
+#away span{font-size:14px;color:#46555c}
+#away button{font:inherit;font-size:14px;font-weight:650;border:0;background:#eef1f2;color:#13191f;border-radius:10px;min-height:36px;padding:0 12px;cursor:pointer;flex:none}
+#away i{position:absolute;left:0;bottom:0;height:4px;width:0;background:var(--accent)}
 #tip{position:absolute;pointer-events:none;background:#13191f;color:#fff;font-size:13px;border-radius:8px;padding:6px 10px;max-width:280px}
 #tip b{display:block;font-size:14px}
 #empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;color:#13191f;border-radius:18px;padding:22px 26px;width:min(420px,calc(100% - 32px));box-shadow:0 10px 30px rgba(0,0,0,.2)}
