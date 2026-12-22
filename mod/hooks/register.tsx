@@ -217,13 +217,18 @@ export const register: Register = on => {
     const cols = width - 2
     const rows = Math.max(8, Math.round(cols * 0.3))
     const chosen = await read($, pick)
+    // Without a color a terminal uses its own, which can be black on Claude
+    // Code's dark theme. A Button takes its color from the Text inside it.
+    const press = (key: string, label: string, onPress: () => Promise<void>, plain?: true) => (e.surface === 'terminal'
+      ? <Button key={key} plain={plain} onPress={onPress}><Text color="text">{label}</Text></Button>
+      : <Button key={key} label={label} plain={plain} onPress={onPress} />)
 
     if (down || !frame || !(kind === 'cells' ? grid : png)) {
       return (
         <Box flexDirection="column" gap={1}>
-          <Text bold>🏝 Agent Town</Text>
+          <Text bold color="text">🏝 Agent Town</Text>
           <Text dimColor>{problem ?? (down ? 'The town is asleep. Waking it up…' : 'Looking for the town…')}</Text>
-          <Button label="Start the town" onPress={async () => { await wake($); $.ui.invalidate('ui.render') }} />
+          {press('start', 'Start the town', async () => { await wake($); $.ui.invalidate('ui.render') })}
         </Box>
       )
     }
@@ -243,13 +248,13 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap={1}>
         <Box flexDirection="row" gap={1} alignItems="center">
-          {names.length > 1 && <Button key="prev" label="◀" plain onPress={go(-1)} />}
-          <Text bold>🏝 {f.project ?? 'No islands yet'}</Text>
-          {names.length > 1 && <Button key="next" label="▶" plain onPress={go(1)} />}
+          {names.length > 1 && press('prev', '◀', go(-1), true)}
+          <Text bold color="text">🏝 {f.project ?? 'No islands yet'}</Text>
+          {names.length > 1 && press('next', '▶', go(1), true)}
           {chosen
-            ? <Button key="follow" label="Follow activity" plain onPress={async () => { await update($, pick, () => null); $.ui.invalidate('ui.render'); lookNow() }} />
+            ? press('follow', 'Follow activity', async () => { await update($, pick, () => null); $.ui.invalidate('ui.render'); lookNow() }, true)
             : names.length > 1 && <Text dimColor>following activity</Text>}
-          {f.project && <Button key="browser" label="Open in browser" plain onPress={async () => { if (!(await town($, 'open', '--island', f.project!))) $.ui.toast('Could not open the browser') }} />}
+          {f.project && press('browser', 'Open in browser', async () => { if (!(await town($, 'open', '--island', f.project!))) $.ui.toast('Could not open the browser') }, true)}
         </Box>
         {kind === 'cells' && e.surface === 'terminal'
           ? (() => { const { Raster } = $.ui.resolve(e); return <Raster key="cells" {...grid!} /> })()
@@ -278,9 +283,9 @@ export const register: Register = on => {
         )}
         {f.agents.length > 0 && (
           <Box flexDirection="column">
-            <Text bold>Agents</Text>
+            <Text bold color="text">Agents</Text>
             {f.agents.slice(0, 5).map(a => (
-              <Text key={a.sid} wrap="truncate-end">
+              <Text key={a.sid} color="text" wrap="truncate-end">
                 <Text color={STATUS_COLOR[a.status] ?? '#8a9599'}>● </Text>
                 {a.doing}{a.task ? <Text dimColor> · {a.task}</Text> : ''} <Text dimColor>{a.ago}</Text>
               </Text>
@@ -289,10 +294,10 @@ export const register: Register = on => {
         )}
         {f.feed.length > 0 && (
           <Box flexDirection="column">
-            <Text bold>Lately</Text>
+            <Text bold color="text">Lately</Text>
             {f.feed.map((x, i) => (
-              <Text key={`f${i}`} wrap="truncate-end">
-                <Text color={FEED_COLOR[x.kind]}>{x.text}</Text> <Text dimColor>{x.ago}</Text>
+              <Text key={`f${i}`} color="text" wrap="truncate-end">
+                <Text color={FEED_COLOR[x.kind] ?? 'text'}>{x.text}</Text> <Text dimColor>{x.ago}</Text>
               </Text>
             ))}
           </Box>

@@ -1,6 +1,6 @@
 {
   "name": "agent-town",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Your coding agents' real work, drawn as a little island town that grows while you wait.",
   "type": "module",
   "bin": {

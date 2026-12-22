@@ -206,6 +206,10 @@ test('a terminal without pictures gets the island as colored cells', async ($, o
   expect((await ui.findAll({ type: 'Image' })).length).toBe(0)
   expect((await ui.findAll({ type: 'Raster' })).length).toBe(1)
   expect(urls.every(u => u.includes('cols='))).toBe(true)
+  // Every word has a color of its own: a terminal's default can be unreadable.
+  const texts = await ui.findAll({ type: 'Text' })
+  expect(texts.some(t => JSON.stringify(t).includes('Open in browser'))).toBe(true)
+  expect(texts.filter(t => !(t.props as any).color && !(t.props as any).dimColor).length).toBe(0)
   await clock.advance(1300)
   expect(urls.at(-1)).toContain('cols=40') // the pane's own width
   await ui.unmount()
