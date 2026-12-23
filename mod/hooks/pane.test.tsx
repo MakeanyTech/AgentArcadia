@@ -215,10 +215,20 @@ test('with the pane closed, a line above the prompt shows the town and opens it'
   expect(await buttons('desktop')).toBe(0)
 })
 
-for (const [name, env, open] of [
-  ['a terminal without pictures', { TERM: 'xterm-256color', TERM_PROGRAM: 'Apple_Terminal' }, 'Open in browser'],
-  ['Orca, whatever TERM says,', { TERM: 'xterm-kitty', TERM_PROGRAM: 'Orca' }, 'Open full view'],
-] as const) test(`${name} gets the island as colored cells`, async ($, on) => {
+for (const [name, env, open, want] of [
+  ['a terminal without pictures', { TERM: 'xterm-256color', TERM_PROGRAM: 'Apple_Terminal' }, 'Open in browser', 'cells'],
+  // An older Orca names no protocol, so its TERM is no use here.
+  ['Orca before it named one', { TERM: 'xterm-kitty', TERM_PROGRAM: 'Orca' }, 'Open full view', 'cells'],
+  // Orca names the protocol its terminal speaks and tells Claude Code to send
+  // pictures: the island arrives drawn for the pane, not blocks stretched to it.
+  ['Orca, which takes pictures', { TERM: 'xterm-256color', TERM_PROGRAM: 'Orca', ORCA_IMAGE_PROTOCOL: 'kitty', CLAUDE_CODE_FORCE_TERMINAL_IMAGES: '1' }, 'Open full view', 'png'],
+  // ...unless pictures are switched off for the session.
+  ['Orca with pictures off', { TERM: 'xterm-256color', TERM_PROGRAM: 'Orca', ORCA_IMAGE_PROTOCOL: 'kitty', CLAUDE_CODE_FORCE_TERMINAL_IMAGES: '0' }, 'Open full view', 'cells'],
+  // A terminal of an Orca that draws pictures, with no session launched in it:
+  // the protocol is named, but nobody was told to send, so a promise of a
+  // picture would leave the pane holding nothing where the island should be.
+  ['an Orca terminal nothing was told for', { TERM: 'xterm-256color', TERM_PROGRAM: 'Orca', ORCA_IMAGE_PROTOCOL: 'kitty' }, 'Open full view', 'cells'],
+] as const) test(`${name} gets the island as ${want === 'png' ? 'one picture' : 'colored cells'}`, async ($, on) => {
   const clock = mock.clock(on), urls: string[] = []
   mock.env(on, env)
   on('command.register', () => ({ value: { command: 'town' } }))
@@ -228,7 +238,9 @@ for (const [name, env, open] of [
   on('ui.status', () => ({ value: undefined }))
   on('http.fetch', (_, e) => {
     urls.push(e.url)
-    const q = new URL(e.url).searchParams, cols = Number(q.get('cols')), rows = Number(q.get('rows'))
+    const q = new URL(e.url).searchParams
+    if (q.get('w')) return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify(frame(1)) } }
+    const cols = Number(q.get('cols')), rows = Number(q.get('rows'))
     const words = new Uint32Array(cols * rows * 3).map((_, i) => (i % 3 === 0 ? 0x2580 : 0x3366aa))
     const { png, w, h, ...rest } = frame(1)
     return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ ...rest, cols, rows, cells: (new Uint8Array(words.buffer) as any).toBase64() }) } }
@@ -236,14 +248,17 @@ for (const [name, env, open] of [
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await clock.settle()
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await ui.findAll({ type: 'Image' })).length).toBe(0)
-  expect((await ui.findAll({ type: 'Raster' })).length).toBe(1)
-  expect(urls.every(u => u.includes('cols='))).toBe(true)
+  const shots = (await ui.findAll({ type: 'Image' })).map(i => i.props as any)
+  expect((await ui.findAll({ type: 'Raster' })).length).toBe(want === 'cells' ? 1 : 0)
+  expect(shots.map(p => [p.source.png, p.columns, p.rows])).toEqual(want === 'png' ? [[pic(1), 40, 12]] : [])
+  expect(urls.every(u => u.includes(want === 'cells' ? 'cols=' : 'w='))).toBe(true)
   // Every word has a color of its own: a terminal's default can be unreadable.
   const texts = await ui.findAll({ type: 'Text' })
   expect(texts.some(t => JSON.stringify(t).includes(open))).toBe(true)
   expect(texts.filter(t => !(t.props as any).color && !(t.props as any).dimColor).length).toBe(0)
   await clock.advance(1300)
-  expect(urls.at(-1)).toContain('cols=40') // the pane's own width
+  // The pane sizes what it asks for: the grid it will paint, or the island at
+  // the pane's own pixel size, which is where sharpness comes from.
+  expect(urls.at(-1)).toContain(want === 'cells' ? 'cols=40' : 'w=504')
   await ui.unmount()
 })

@@ -98,9 +98,16 @@ async function kindFor($: EngineInterface, surface: string, isFullscreen?: boole
   if (surface !== 'terminal') return 'png'
   if (await $.env.get('TMUX')) return 'cells'
   const program = await $.env.get('TERM_PROGRAM')
-  // Orca can show pictures, but Claude Code does not send it any: it goes by the
-  // name a terminal reports. Its browser, beside the chat, shows the town in full.
-  if (program === 'Orca') return 'cells'
+  // Orca's terminal draws the pictures it is sent, and names the protocol it
+  // draws them with. A sender asked whether it may send one reads the name the
+  // terminal calls itself, and Orca calls itself Orca, not kitty, so the host
+  // has to say "send them" as well. Both said: the pane takes the island whole,
+  // at the size it was drawn. Either unsaid: blocks are all it can show.
+  if (program === 'Orca') {
+    const protocol = await $.env.get('ORCA_IMAGE_PROTOCOL')
+    const told = await $.env.get('CLAUDE_CODE_FORCE_TERMINAL_IMAGES')
+    return protocol && protocol !== 'none' && told && told !== '0' ? 'png' : 'cells'
+  }
   if (program === 'ghostty' || (await $.env.get('TERM')) === 'xterm-kitty') return 'png'
   const [major, minor] = String((await $.env.get('TERM_PROGRAM_VERSION')) ?? '').split('.').map(Number)
   return program === 'iTerm.app' && isFullscreen && (major! > 3 || (major === 3 && minor! >= 5)) ? 'png' : 'cells'

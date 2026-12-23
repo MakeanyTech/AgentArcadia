@@ -70,7 +70,7 @@ npm update -g agent-town
 
 - **In the browser:** `agent-town start --open`, or **Open in browser** in the pane. Two fingers move the island, a pinch zooms, and **Whole island** shows it all. When you come back after a few minutes, it replays what your agents did meanwhile in up to 20 seconds; **Skip** goes straight to now.
 - **Beside the chat, in the Claude desktop app:** the picture follows the work, and the arrows switch islands. If you close the pane, a one-line town stays above the prompt, with **Open town** to bring it back (or type `/town`). After a longer run, the pane sums up what happened since your last prompt, and **Watch replay** plays it in the browser.
-- **In [Orca](https://github.com/stablyai/orca):** the pane shows the island in colored blocks, and **Open full view** opens the real thing in Orca's own browser, beside the chat.
+- **In [Orca](https://github.com/stablyai/orca):** the pane shows the island as a picture, as sharp as in the browser, and **Open full view** opens the big one beside the chat. An Orca from before it drew pictures gets colored blocks.
 - **In the terminal:** `agent-town tui`, which suits a split pane or a spare tab.
 - **In Claude Code's status line:** `agent-town install --statusline` adds a line like `🏝 my-app · 14 buildings · at the forge · 🔥 1`. If you already have a status line, it is left alone.
 
