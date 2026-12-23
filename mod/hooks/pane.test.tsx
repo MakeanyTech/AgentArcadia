@@ -1,11 +1,11 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 const PANE = {
-  plugin: 'agent-town',
+  plugin: 'agent-arcadia',
   component: 'Pane',
-  requestId: 'agent-town',
+  requestId: 'agent-arcadia',
   props: {
-    title: 'Agent Town',
+    title: 'Agent Arcadia',
     isFocused: false,
     bodyColumns: 40,
     placement: 'dock',
@@ -28,7 +28,7 @@ test('on the desktop the last picture stays behind the new one, unchanged', asyn
   mock.env(on, { TERM: 'xterm-kitty' })
   on('command.register', () => ({ value: { command: 'town' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('ui.panes', () => ({ value: [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-arcadia', title: 'Agent Arcadia', isShown: true, isFocused: false, isPlaced: true }] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.status', () => ({ value: undefined }))
   on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify(frame(n)) } }))
@@ -70,7 +70,7 @@ test('the pane sums up a longer run and offers its replay', async ($, on) => {
   mock.env(on, { TERM: 'xterm-kitty' })
   on('command.register', () => ({ value: { command: 'town' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('ui.panes', () => ({ value: [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-arcadia', title: 'Agent Arcadia', isShown: true, isFocused: false, isPlaced: true }] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.status', () => ({ value: undefined }))
   on('fs.exists', () => ({ value: true }))
@@ -100,7 +100,7 @@ const asleep = async ($: any, on: any, { env, noted, works, code = 0 }: { env: R
   mock.env(on, env)
   on('command.register', () => ({ value: { command: 'town' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('ui.panes', () => ({ value: [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-arcadia', title: 'Agent Arcadia', isShown: true, isFocused: false, isPlaced: true }] }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('ui.status', () => ({ value: undefined }))
   on('http.fetch', (_: any, e: any) => { urls.push(e.url); throw new Error('refused') })
@@ -120,13 +120,13 @@ const asleep = async ($: any, on: any, { env, noted, works, code = 0 }: { env: R
 }
 
 test('the pane starts the town beside it, with the Node the town noted', async ($, on) => {
-  const r = await asleep($, on, { env: { HOME: '/home/sam', AGENT_TOWN_PORT: '5001' }, noted: '/opt/n/bin/node\n', works: '/opt/n/bin/node' })
+  const r = await asleep($, on, { env: { HOME: '/home/sam', AGENT_ARCADIA_PORT: '5001' }, noted: '/opt/n/bin/node\n', works: '/opt/n/bin/node' })
   expect(r.urls[0]).toContain('http://127.0.0.1:5001/api/frame')
-  expect(r.read).toEqual(['/home/sam/.agent-town/node'])
+  expect(r.read).toEqual(['/home/sam/.agent-arcadia/node'])
   expect(r.ran.length).toBe(1)
   const [node, cli, ...args] = r.ran[0]!
   expect([node, ...args]).toEqual(['/opt/n/bin/node', 'start', '--background'])
-  expect(cli).toMatch(/\/bin\/agent-town\.js$/)
+  expect(cli).toMatch(/\/bin\/agent-arcadia\.js$/)
 })
 
 test('without a note it looks where Node usually lives, then on the PATH', async ($, on) => {
@@ -150,7 +150,7 @@ test('the pane only switches islands and opens the browser', async ($, on) => {
   mock.env(on, { HOME: '/home/sam' })
   on('command.register', () => ({ value: { command: 'town' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('ui.panes', () => ({ value: [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-arcadia', title: 'Agent Arcadia', isShown: true, isFocused: false, isPlaced: true }] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.status', () => ({ value: undefined }))
   on('fs.exists', () => ({ value: true }))
@@ -181,7 +181,7 @@ test('with the pane closed, a line above the prompt shows the town and opens it'
   mock.env(on, {})
   on('command.register', () => ({ value: { command: 'town' } }))
   on('ui.open', () => { opened++; isPlaced = true; return { value: { isPlaced: true } } })
-  on('ui.panes', () => ({ value: isPlaced ? [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] : [] }))
+  on('ui.panes', () => ({ value: isPlaced ? [{ id: 'agent-arcadia', title: 'Agent Arcadia', isShown: true, isFocused: false, isPlaced: true }] : [] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.status', () => ({ value: undefined }))
   on('http.fetch', (_, e) => { urls.push(e.url); return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify(frame(1)) } } })
@@ -194,7 +194,7 @@ test('with the pane closed, a line above the prompt shows the town and opens it'
   isPlaced = true
 
   const line = (surface: 'desktop' | 'terminal') => $.ui.mount({
-    plugin: 'agent-town', component: 'AbovePrompt', surface,
+    plugin: 'agent-arcadia', component: 'AbovePrompt', surface,
     props: { hasSurvey: false, isCollapsed: false, isWorking: false },
   } as any)
   const buttons = async (surface: 'desktop' | 'terminal') => {
@@ -237,7 +237,7 @@ for (const [name, env, open, want] of [
   mock.env(on, env)
   on('command.register', () => ({ value: { command: 'town' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('ui.panes', () => ({ value: [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-arcadia', title: 'Agent Arcadia', isShown: true, isFocused: false, isPlaced: true }] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.status', () => ({ value: undefined }))
   on('http.fetch', (_, e) => {

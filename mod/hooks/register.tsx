@@ -5,27 +5,29 @@ import type {} from '../types' // what this pane keeps in $.state
 // The town server renders the island; this mod only shows its frames, and
 // starts the server when it is down.
 async function townUrl($: EngineInterface): Promise<string> {
-  const port = Number(await $.env.get('AGENT_TOWN_PORT'))
+  const port = Number((await $.env.get('AGENT_ARCADIA_PORT')) || (await $.env.get('AGENT_TOWN_PORT')))
   return `http://127.0.0.1:${Number.isInteger(port) && port > 0 ? port : 4917}`
 }
 
-// Runs an agent-town command, true once it worked. The program is
+// Runs an agent-arcadia command, true once it worked. The program is
 // beside this mod's folder. An app opened from the Dock or Start menu often
 // cannot see Node on its PATH, so the town notes which Node it runs on.
 async function town($: EngineInterface, ...args: string[]): Promise<boolean> {
   // This pane is part of the plugin, or on its own in the npm package's mod folder.
   let base = ''
-  for (const b of [$.plugin.root, `${$.plugin.root}/..`]) if (!base && (await $.fs.exists(`${b}/bin/agent-town.js`).catch(() => false))) base = b
-  const cli = `${base}/bin/agent-town.js`
-  if (!base) { problem = 'The rest of Agent Town is missing. Keep the mod folder inside the Agent Town folder.'; return false }
+  for (const b of [$.plugin.root, `${$.plugin.root}/..`]) if (!base && (await $.fs.exists(`${b}/bin/agent-arcadia.js`).catch(() => false))) base = b
+  const cli = `${base}/bin/agent-arcadia.js`
+  if (!base) { problem = 'The rest of Agent Arcadia is missing. Keep the mod folder inside the Agent Arcadia folder.'; return false }
   const user = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || ''
-  const home = (await $.env.get('AGENT_TOWN_HOME')) || `${user}/.agent-town`
-  const noted = (await $.fs.read(`${home}/node`).catch(() => '')).trim()
+  // Before 0.2.0 this was Agent Town, and islands from then stay in its folder.
+  const own = (await $.env.get('AGENT_ARCADIA_HOME')) || (await $.env.get('AGENT_TOWN_HOME'))
+  let noted = ''
+  for (const home of own ? [own] : [`${user}/.agent-arcadia`, `${user}/.agent-town`]) noted ||= (await $.fs.read(`${home}/node`).catch(() => '')).trim()
   // run.sh looks in the places version managers use. Windows has no sh.
   for (const run of [noted && [noted, cli], ['/bin/sh', `${base}/hooks/run.sh`], ['node', cli]]) {
     if (!run) continue
     const ran = await $.process.run([...run, ...args], { timeoutMs: 8000 }).catch(() => null)
-    if (ran?.exitCode === 127) { problem = 'Agent Town needs Node.js 18 or newer. Install it from nodejs.org, then press the button.'; return false }
+    if (ran?.exitCode === 127) { problem = 'Agent Arcadia needs Node.js 18 or newer. Install it from nodejs.org, then press the button.'; return false }
     if (ran && ran.exitCode === 0) { problem = null; return true }
   }
   problem = `Could not start the town. In a terminal, run: node "${cli}" start`
@@ -38,7 +40,7 @@ async function wake($: EngineInterface): Promise<void> {
   await town($, 'start', '--background')
 }
 
-const PANE = 'agent-town'
+const PANE = 'agent-arcadia'
 // One fixed description: the desktop app reuses a loaded picture on a redraw
 // only while its alt text and size are the same too.
 const ALT = 'The town'
@@ -70,7 +72,7 @@ type Frame = {
   seq: number
 }
 
-const pick = atom({ plugin: 'agent-town', key: 'pick' } as const, null)
+const pick = atom({ plugin: 'agent-arcadia', key: 'pick' } as const, null)
 
 // The module's own values: they start over on a reload, which is fine.
 let frame: Frame | null = null
@@ -122,8 +124,8 @@ const FEED_COLOR: Record<string, string> = { fire: '#e5484d', green: '#3fa36b', 
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'town', description: 'Show Agent Town beside the chat' })
-    void $.ui.open({ id: PANE, title: 'Agent Town' })
+    await $.command.register({ name: 'town', description: 'Show Agent Arcadia beside the chat' })
+    void $.ui.open({ id: PANE, title: 'Agent Arcadia' })
     if (!looping) {
       looping = true
       kinds = [await kindFor($, e.surface ?? '')]
@@ -167,7 +169,7 @@ export const register: Register = on => {
           wait = got.busy && isSeen ? BUSY_MS : IDLE_MS
         } catch {
           if (mine !== turn) return
-          if (!down) { down = true; $.ui.status('🏝 Agent Town is asleep'); lastStatus = ''; $.ui.invalidate('ui.render') }
+          if (!down) { down = true; $.ui.status('🏝 Agent Arcadia is asleep'); lastStatus = ''; $.ui.invalidate('ui.render') }
           if (Date.now() - lastStart > 30000) {
             const before = problem
             await wake($)
@@ -185,9 +187,9 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'town' }, async $ => {
-    await $.ui.open({ id: PANE, title: 'Agent Town', focus: true })
+    await $.ui.open({ id: PANE, title: 'Agent Arcadia', focus: true })
     $.ui.invalidate('ui.render')
-    return { text: 'Agent Town is open beside the chat.' }
+    return { text: 'Agent Arcadia is open beside the chat.' }
   })
 
   on('ui.close', { id: PANE }, async ($, e, next) => {
@@ -203,7 +205,7 @@ export const register: Register = on => {
     if ((await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)) return next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
     const open = async () => {
-      await $.ui.open({ id: PANE, title: 'Agent Town' })
+      await $.ui.open({ id: PANE, title: 'Agent Arcadia' })
       $.ui.invalidate('ui.render')
     }
     return (
@@ -240,7 +242,7 @@ export const register: Register = on => {
     if (down || !frame || !(kind === 'cells' ? grid : png)) {
       return (
         <Box flexDirection="column" gap={1}>
-          <Text bold color="text">🏝 Agent Town</Text>
+          <Text bold color="text">🏝 Agent Arcadia</Text>
           <Text dimColor>{problem ?? (down ? 'The town is asleep. Waking it up…' : 'Looking for the town…')}</Text>
           {press('start', 'Start the town', async () => { await wake($); $.ui.invalidate('ui.render') })}
         </Box>

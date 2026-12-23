@@ -54,8 +54,8 @@ test('an older town gets credit for its past, once, and keeps everything else', 
 });
 
 test('the server credits the past when it starts, without counting waiting events twice', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'town-')), was = process.env.AGENT_TOWN_HOME;
-  process.env.AGENT_TOWN_HOME = dir;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'town-')), was = process.env.AGENT_ARCADIA_HOME;
+  process.env.AGENT_ARCADIA_HOME = dir;
   try {
     clock = NOON;
     const events = reply(4), s = play(events);
@@ -70,7 +70,7 @@ test('the server credits the past when it starts, without counting waiting event
     await createTown().close();
     assert.equal(read().reads, 5);
   } finally {
-    if (was === undefined) delete process.env.AGENT_TOWN_HOME; else process.env.AGENT_TOWN_HOME = was;
+    if (was === undefined) delete process.env.AGENT_ARCADIA_HOME; else process.env.AGENT_ARCADIA_HOME = was;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

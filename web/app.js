@@ -143,7 +143,7 @@ function renderSide() {
   const asking = ss.filter(s => s.status === 'needs-you');
   $('ask').hidden = asking.length === 0;
   if (asking.length) $('ask').textContent = asking.length === 1 ? `${asking[0].project} needs you${asking[0].task ? `: ${asking[0].task}` : ''}` : `${asking.length} agents need you`;
-  document.title = asking.length ? `(${asking.length}) Agent Town` : 'Agent Town';
+  document.title = asking.length ? `(${asking.length}) Agent Arcadia` : 'Agent Arcadia';
   $('empty').hidden = names.length > 0;
 }
 $('tabs').addEventListener('click', ev => {

@@ -1,9 +1,14 @@
 #!/bin/sh
-# Runs agent-town with a Node that is new enough. Apps opened from the Dock
+# Runs agent-arcadia with a Node that is new enough. Apps opened from the Dock
 # often cannot see Node on their PATH, so this looks where it usually lives.
 # As a hook it must stay silent and succeed, with or without Node.
-cli="$(dirname "$0")/../bin/agent-town.js"
-home="${AGENT_TOWN_HOME:-$HOME/.agent-town}"
+cli="$(dirname "$0")/../bin/agent-arcadia.js"
+home="${AGENT_ARCADIA_HOME:-$AGENT_TOWN_HOME}"
+# Islands from before 0.2.0 stay in the folder they were made in (see src/paths.js).
+if [ -z "$home" ]; then
+  home="$HOME/.agent-arcadia"
+  [ ! -e "$home" ] && [ -e "$HOME/.agent-town" ] && home="$HOME/.agent-town"
+fi
 new_enough() { "$1" -e 'process.exit(parseInt(process.versions.node) >= 18 ? 0 : 1)' >/dev/null 2>&1; }
 
 # The one that worked last time, noted by the town itself.
@@ -17,5 +22,5 @@ for node in "$(command -v node 2>/dev/null)" /opt/homebrew/bin/node /usr/local/b
   [ -x "$node" ] && new_enough "$node" && exec "$node" "$cli" "$@"
 done
 [ "$1" = hook ] && exit 0
-echo "Agent Town needs Node.js 18 or newer: https://nodejs.org" >&2
+echo "Agent Arcadia needs Node.js 18 or newer: https://nodejs.org" >&2
 exit 127

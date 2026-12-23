@@ -1,14 +1,17 @@
 {
-  "name": "agent-town",
-  "description": "Agent Town: your coding agents' work, drawn as a little island town",
+  "name": "agent-arcadia",
+  "description": "Agent Arcadia: a beautiful island, grown from your coding agents' work",
   "owner": {
-    "name": "Agent Town"
+    "name": "Agent Arcadia"
   },
   "plugins": [
     {
-      "name": "agent-town",
+      "name": "agent-arcadia",
       "source": "./",
-      "description": "Your coding agents' real work, drawn as a little island town that grows while you wait."
+      "description": "A beautiful island, grown from your coding agents' work."
     }
-  ]
+  ],
+  "renames": {
+    "agent-town": "agent-arcadia"
+  }
 }

@@ -58,7 +58,7 @@ test('a town says its version, and quits only for another copy of itself', async
   assert.equal(await (await fetch(`${u}/api/version`)).text(), VERSION);
   assert.notEqual((await fetch(`${u}/api/quit`, { method: 'POST' })).status, 200);
   assert.equal(quit, 0);
-  assert.equal((await fetch(`${u}/api/quit`, { method: 'POST', headers: { 'x-agent-town': '1' } })).status, 200);
+  assert.equal((await fetch(`${u}/api/quit`, { method: 'POST', headers: { 'x-agent-arcadia': '1' } })).status, 200);
   await new Promise(r => setTimeout(r, 20));
   assert.equal(quit, 1);
   await town.close();
@@ -66,11 +66,11 @@ test('a town says its version, and quits only for another copy of itself', async
 
 test('run.sh finds Node, and without any it is silent as a hook but says so otherwise', { skip: process.platform === 'win32' }, () => {
   const home = tmp(), sh = path.join(ROOT, 'hooks/run.sh');
-  const run = (args, env) => spawnSync('/bin/sh', [sh, ...args], { env: { HOME: home, PATH: '/usr/bin:/bin', AGENT_TOWN_PORT: '1', ...env }, input: '', encoding: 'utf8' });
-  fs.mkdirSync(path.join(home, '.agent-town'));
-  fs.writeFileSync(path.join(home, '.agent-town/node'), process.execPath);
+  const run = (args, env) => spawnSync('/bin/sh', [sh, ...args], { env: { HOME: home, PATH: '/usr/bin:/bin', AGENT_ARCADIA_PORT: '1', ...env }, input: '', encoding: 'utf8' });
+  fs.mkdirSync(path.join(home, '.agent-arcadia'));
+  fs.writeFileSync(path.join(home, '.agent-arcadia/node'), process.execPath);
   assert.equal(run(['version']).stdout.trim(), VERSION);
-  fs.writeFileSync(path.join(home, '.agent-town/node'), '/gone/node');
+  fs.writeFileSync(path.join(home, '.agent-arcadia/node'), '/gone/node');
   const nvm = path.join(home, '.nvm/versions/node/v20.0.0/bin');
   fs.mkdirSync(nvm, { recursive: true });
   fs.symlinkSync(process.execPath, path.join(nvm, 'node'));
@@ -89,13 +89,13 @@ test('a newer copy takes over from an older running town and keeps its data', as
     const to = path.join(dir, name);
     for (const f of ['bin', 'src', 'web']) fs.cpSync(path.join(ROOT, f), path.join(to, f), { recursive: true });
     fs.writeFileSync(path.join(to, 'package.json'), JSON.stringify({ type: 'module', version }));
-    return path.join(to, 'bin/agent-town.js');
+    return path.join(to, 'bin/agent-arcadia.js');
   };
   const probe = createTown({ persist: false });
   await new Promise(r => probe.server.listen(0, '127.0.0.1', r));
   const port = probe.server.address().port;
   await probe.close();
-  const env = { ...process.env, AGENT_TOWN_PORT: String(port), AGENT_TOWN_HOME: home };
+  const env = { ...process.env, AGENT_ARCADIA_PORT: String(port), AGENT_ARCADIA_HOME: home };
   const version = async () => { try { return await (await fetch(`http://127.0.0.1:${port}/api/version`)).text(); } catch { return null; } };
   const until = async v => { for (let i = 0; i < 60 && (await version()) !== v; i++) await new Promise(r => setTimeout(r, 100)); return version(); };
   const oldCli = copy('old', '0.1.0'), newCli = copy('new', '0.2.0');
@@ -109,5 +109,5 @@ test('a newer copy takes over from an older running town and keeps its data', as
     assert.equal((await (await fetch(`http://127.0.0.1:${port}/api/state`)).json()).seed, seed);
     spawnSync(process.execPath, [oldCli, 'start', '--background'], { env });
     assert.equal(await version(), '0.2.0');
-  } finally { await fetch(`http://127.0.0.1:${port}/api/quit`, { method: 'POST', headers: { 'x-agent-town': '1' } }).catch(() => {}); }
+  } finally { await fetch(`http://127.0.0.1:${port}/api/quit`, { method: 'POST', headers: { 'x-agent-arcadia': '1' } }).catch(() => {}); }
 });

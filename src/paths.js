@@ -4,12 +4,18 @@ import path from 'node:path';
 
 export const DEFAULT_PORT = 4917;
 
+// A setting by its name now, or by its name before 0.2.0.
+export const setting = name => process.env[`AGENT_ARCADIA_${name}`] || process.env[`AGENT_TOWN_${name}`];
+
+// Islands from before 0.2.0, when this was called Agent Town, stay in the folder
+// they were made in: an older copy may still be writing there.
 export function homeDir() {
-  return process.env.AGENT_TOWN_HOME || path.join(os.homedir(), '.agent-town');
+  const [now, before] = ['.agent-arcadia', '.agent-town'].map(d => path.join(os.homedir(), d));
+  return setting('HOME') || (!fs.existsSync(now) && fs.existsSync(before) ? before : now);
 }
 
 export function port() {
-  const p = Number(process.env.AGENT_TOWN_PORT);
+  const p = Number(setting('PORT'));
   return Number.isInteger(p) && p > 0 ? p : DEFAULT_PORT;
 }
 

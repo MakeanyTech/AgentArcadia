@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createTown } from '../src/server.js';
 
-const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agent-town.js');
+const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agent-arcadia.js');
 const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'shop-'));
 
 function listen(town) {
@@ -37,7 +37,7 @@ test('the server applies posted events and serves state and the page', async () 
   assert.ok(proj.buildings['src/a.ts']);
   const page = await fetch(`http://127.0.0.1:${port}/`);
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Agent Town/);
+  assert.match(await page.text(), /Agent Arcadia/);
   assert.equal((await fetch(`http://127.0.0.1:${port}/../package.json`)).status, 404);
   await town.close();
 });
@@ -46,7 +46,7 @@ test('the hook command posts to the town, prints nothing and exits 0', async () 
   const town = createTown({ persist: false });
   const port = await listen(town);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'at-home-'));
-  const r = await runHook({ hook_event_name: 'UserPromptSubmit', session_id: 'h1', cwd, prompt: 'from the hook' }, { AGENT_TOWN_PORT: String(port), AGENT_TOWN_HOME: home });
+  const r = await runHook({ hook_event_name: 'UserPromptSubmit', session_id: 'h1', cwd, prompt: 'from the hook' }, { AGENT_ARCADIA_PORT: String(port), AGENT_ARCADIA_HOME: home });
   assert.equal(r.code, 0);
   assert.equal(r.out, '');
   assert.equal(town.state.sessions.h1.task, 'from the hook');
@@ -55,23 +55,23 @@ test('the hook command posts to the town, prints nothing and exits 0', async () 
 
 test('when the town is down the hook saves the event, and the town picks it up on start', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'at-home-'));
-  const env = { AGENT_TOWN_PORT: '1', AGENT_TOWN_HOME: home };
+  const env = { AGENT_ARCADIA_PORT: '1', AGENT_ARCADIA_HOME: home };
   const r = await runHook({ hook_event_name: 'UserPromptSubmit', session_id: 'q1', cwd, prompt: 'queued' }, env);
   assert.equal(r.code, 0);
   assert.equal(r.out, '');
   assert.ok(fs.existsSync(path.join(home, 'inbox.jsonl')));
-  process.env.AGENT_TOWN_HOME = home;
+  process.env.AGENT_ARCADIA_HOME = home;
   try {
     const town = createTown();
     assert.equal(town.state.sessions.q1.task, 'queued');
     assert.equal(fs.existsSync(path.join(home, 'inbox.jsonl')), false);
     await town.close();
-  } finally { delete process.env.AGENT_TOWN_HOME; }
+  } finally { delete process.env.AGENT_ARCADIA_HOME; }
 });
 
 test('the hook survives garbage input', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'at-home-'));
-  const r = await runHook('{not json', { AGENT_TOWN_PORT: '1', AGENT_TOWN_HOME: home });
+  const r = await runHook('{not json', { AGENT_ARCADIA_PORT: '1', AGENT_ARCADIA_HOME: home });
   assert.equal(r.code, 0);
   assert.equal(r.out, '');
 });

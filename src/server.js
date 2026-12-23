@@ -70,7 +70,7 @@ export function createTown({ persist = true, onQuit = null } = {}) {
     if (req.method === 'GET' && url.pathname === '/api/version') { res.writeHead(200, { 'content-type': 'text/plain' }).end(VERSION); return; }
     // A newer copy taking over. The header keeps web pages from asking: a browser
     // will not send it to another site without permission, which is never given.
-    if (req.method === 'POST' && url.pathname === '/api/quit' && onQuit && req.headers['x-agent-town']) {
+    if (req.method === 'POST' && url.pathname === '/api/quit' && onQuit && (req.headers['x-agent-arcadia'] || req.headers['x-agent-town'])) {
       res.writeHead(200, { connection: 'close' }).end('bye', () => onQuit());
       return;
     }

@@ -7,7 +7,7 @@ import { noteNode, port } from './paths.js';
 import { appendInbox } from './store.js';
 import { slim, toolKind } from './normalize.js';
 
-const CLI = fileURLToPath(new URL('../bin/agent-town.js', import.meta.url));
+const CLI = fileURLToPath(new URL('../bin/agent-arcadia.js', import.meta.url));
 
 function readStdin(limitMs = 1000) {
   return new Promise(resolve => {

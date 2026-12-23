@@ -82,8 +82,8 @@ test('a town saved before seeds keeps its buildings and gets its own look once',
   delete old.seed; delete old.projects.shop.seed;
   const where = places(old.projects.shop);
 
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-town-seed-')), home = process.env.AGENT_TOWN_HOME;
-  process.env.AGENT_TOWN_HOME = dir;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-arcadia-seed-')), home = process.env.AGENT_ARCADIA_HOME;
+  process.env.AGENT_ARCADIA_HOME = dir;
   try {
     fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(old));
     const { createTown } = await import('../src/server.js');
@@ -96,7 +96,7 @@ test('a town saved before seeds keeps its buildings and gets its own look once',
     assert.equal(picture(again.projects.shop), picture(first.projects.shop));
     assert.equal(ensureSeeds(again, () => { throw new Error('made a second seed'); }), false);
   } finally {
-    if (home === undefined) delete process.env.AGENT_TOWN_HOME; else process.env.AGENT_TOWN_HOME = home;
+    if (home === undefined) delete process.env.AGENT_ARCADIA_HOME; else process.env.AGENT_ARCADIA_HOME = home;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

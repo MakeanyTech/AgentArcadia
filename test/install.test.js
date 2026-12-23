@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { install, uninstall, installed, hookCommand, EVENTS } from '../src/install.js';
 
-const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'agent-town-')), 'settings.json');
-const cmd = hookCommand('/usr/local/bin/node', '/opt/agent-town/bin/agent-town.js');
+const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'agent-arcadia-')), 'settings.json');
+const cmd = hookCommand('/usr/local/bin/node', '/opt/agent-arcadia/bin/agent-arcadia.js');
 const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 
 test('install adds hooks for every event and keeps other settings', () => {
@@ -36,7 +36,7 @@ test('installing twice does not duplicate hooks', () => {
   for (const ev of EVENTS) assert.equal(s.hooks[ev].length, 1, ev);
 });
 
-test('uninstall removes only Agent Town hooks', () => {
+test('uninstall removes only Agent Arcadia hooks', () => {
   const file = tmp();
   const other = { hooks: [{ type: 'command', command: 'say done' }] };
   fs.writeFileSync(file, JSON.stringify({ hooks: { Stop: [other] } }));
@@ -56,8 +56,8 @@ test('install creates the settings file if it does not exist', () => {
 });
 
 test('paths with spaces and quotes are quoted safely', () => {
-  const c = hookCommand('/Apps/My Node/node', "/Users/o'neil/agent-town/bin/agent-town.js");
-  assert.equal(c, `'/Apps/My Node/node' '/Users/o'\\''neil/agent-town/bin/agent-town.js' hook`);
+  const c = hookCommand('/Apps/My Node/node', "/Users/o'neil/agent-arcadia/bin/agent-arcadia.js");
+  assert.equal(c, `'/Apps/My Node/node' '/Users/o'\\''neil/agent-arcadia/bin/agent-arcadia.js' hook`);
 });
 
 import { installStatusLine, uninstallStatusLine } from '../src/install.js';

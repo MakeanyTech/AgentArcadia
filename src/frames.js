@@ -206,7 +206,7 @@ export function createViewer(initial, { blocks = false } = {}) {
       districts: p ? Object.values(p.districts).map(d => ({ name: d.name, color: d.color })) : [],
       needsYou: Object.values(state.sessions).some(s => s.project === name && s.status === 'needs-you'),
       feed: state.feed.filter(f => f.project === name).slice(-6).reverse().map(f => ({ text: f.text, kind: f.kind, ago: ago(f.ts, now) })),
-      status: name ? statusLine(state, { project: name }, { plain: true }) : '🏝 Agent Town · no islands yet',
+      status: name ? statusLine(state, { project: name }, { plain: true }) : '🏝 Agent Arcadia · no islands yet',
       alerts: alerts.filter(a => a.seq > (Number(after) || 0)),
       seq,
     };

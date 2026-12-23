@@ -38,7 +38,7 @@ test('every terminal size renders without errors and fills the screen exactly', 
 test('an empty town shows how to get started', () => {
   const text = serialize(composeFrame(createModel(), 100, 28)).map(plain).join('\n');
   assert.match(text, /Your town is waiting/);
-  assert.match(text, /agent-town demo/);
+  assert.match(text, /agent-arcadia demo/);
 });
 
 test('tiles stay readable on big islands: the view crops instead of shrinking', () => {

@@ -69,7 +69,7 @@ function panelLines(model, width, now) {
 }
 
 export function emptyMessage(g, col0, row0, tw, th) {
-  const msg = ['Your town is waiting.', 'Start a Claude Code session,', 'or run: agent-town demo'];
+  const msg = ['Your town is waiting.', 'Start a Claude Code session,', 'or run: agent-arcadia demo'];
   const w = Math.max(...msg.map(m => m.length)) + 4, cx = col0 + Math.max(0, Math.floor((tw - w) / 2)), cy = row0 + Math.max(0, Math.floor(th / 2) - 2);
   g.fill(cx, cy, w, msg.length + 2, rgb('#ffffff'));
   msg.forEach((m, i) => g.text(cx + 2, cy + 1 + i, m, { fg: rgb('#13191f'), bg: rgb('#ffffff'), bold: i === 0 ? 1 : 0 }));
@@ -80,7 +80,7 @@ export function composeFrame(model, cols, rows, now = Date.now(), opts = {}) {
   const names = projectNames(model.state);
   // Header: title and project tabs.
   g.fill(0, 0, cols, 1, K.bar);
-  let x = g.text(1, 0, 'Agent Town', { fg: K.ink, bg: K.bar, bold: 1 }) + 3;
+  let x = g.text(1, 0, 'Agent Arcadia', { fg: K.ink, bg: K.bar, bold: 1 }) + 3;
   for (const n of names) {
     const on = n === model.current, label = ` ${n} `;
     if (x + [...label].length > cols - 12) { g.text(x, 0, '…', { fg: K.mut, bg: K.bar }); break; }

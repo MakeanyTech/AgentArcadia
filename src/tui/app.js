@@ -100,7 +100,7 @@ export function imageOverlays(town, overlays, W, H, mode) {
 
 export async function runTui({ graphics } = {}) {
   const out = process.stdout, inp = process.stdin;
-  if (!out.isTTY || !inp.isTTY) { console.error('agent-town tui needs an interactive terminal.'); process.exit(1); }
+  if (!out.isTTY || !inp.isTTY) { console.error('agent-arcadia tui needs an interactive terminal.'); process.exit(1); }
 
   // If no town is running yet, run one inside this window.
   let ownTown = null;
@@ -170,7 +170,7 @@ export async function runTui({ graphics } = {}) {
     if (gfx === 'iterm') drawImageFrame(cols, rows);
     else screen.draw(serialize(composeFrame(model, cols, rows), mode));
     const asking = Object.values(model.state.sessions).filter(s => s.status === 'needs-you').length;
-    if (asking !== titleCount) { titleCount = asking; out.write(`\x1b]0;${asking ? `(${asking}) ` : ''}Agent Town\x07`); }
+    if (asking !== titleCount) { titleCount = asking; out.write(`\x1b]0;${asking ? `(${asking}) ` : ''}Agent Arcadia\x07`); }
   };
   const timer = setInterval(frame, 100);
   out.on('resize', () => { screen.reset(); forceImage = true; });

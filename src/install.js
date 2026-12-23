@@ -1,4 +1,4 @@
-// Adds or removes Agent Town's hooks in a Claude Code settings file.
+// Adds or removes Agent Arcadia's hooks in a Claude Code settings file.
 // Other settings and other hooks are left untouched, and a backup is kept.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,14 +9,15 @@ const TOOL_EVENTS = new Set(['PreToolUse', 'PostToolUse', 'PostToolUseFailure'])
 // End-of-turn events run in the foreground so they are not cut off when the
 // agent exits right after. The hook is quick (a ~400 ms local post at most).
 const SYNC_EVENTS = new Set(['Stop', 'StopFailure', 'SessionEnd']);
-const MARK = 'agent-town';
+const MARK = 'agent-arcadia', OLD_MARK = 'agent-town'; // its name before 0.2.0
+const marked = command => typeof command === 'string' && (command.includes(MARK) || command.includes(OLD_MARK));
 
 export const defaultSettingsPath = () => path.join(os.homedir(), '.claude', 'settings.json');
 
 const q = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
 export const hookCommand = (node, script) => `${q(node)} ${q(script)} hook`;
 
-const ours = h => h && typeof h.command === 'string' && h.command.includes(MARK) && h.command.endsWith(' hook');
+const ours = h => h && marked(h.command) && h.command.endsWith(' hook');
 
 function read(file) {
   if (!fs.existsSync(file)) return {};
@@ -43,8 +44,8 @@ function write(file, settings) {
   let backup = null;
   if (fs.existsSync(file)) {
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
-    backup = `${file}.agent-town-backup-${stamp}`;
-    for (let n = 2; fs.existsSync(backup); n++) backup = `${file}.agent-town-backup-${stamp}-${n}`;
+    backup = `${file}.agent-arcadia-backup-${stamp}`;
+    for (let n = 2; fs.existsSync(backup); n++) backup = `${file}.agent-arcadia-backup-${stamp}-${n}`;
     fs.copyFileSync(file, backup);
   }
   const tmp = `${file}.${process.pid}.tmp`;
@@ -87,9 +88,9 @@ const DIRS = 'CLAUDE_CODE_PLUGIN_DIRS';
 
 function oursPane(dir) {
   const full = dir.replace(/^~(?=$|[\\/])/, os.homedir());
-  try { return JSON.parse(fs.readFileSync(path.join(full, '.claude-plugin', 'plugin.json'), 'utf8')).name === MARK; } catch {}
-  // A copy of Agent Town that has since moved or been deleted.
-  return !fs.existsSync(full) && /agent-?town[^\\/]*[\\/]mod[\\/]?$/i.test(full);
+  try { return [MARK, OLD_MARK].includes(JSON.parse(fs.readFileSync(path.join(full, '.claude-plugin', 'plugin.json'), 'utf8')).name); } catch {}
+  // A copy of Agent Arcadia that has since moved or been deleted.
+  return !fs.existsSync(full) && /agent-?(arcadia|town)[^\\/]*[\\/]mod[\\/]?$/i.test(full);
 }
 const paneDirs = settings => String((settings.env && settings.env[DIRS]) || '').split(path.delimiter).filter(Boolean);
 
@@ -109,7 +110,7 @@ export const installPane = ({ file = defaultSettingsPath(), dir }) => setPane(fi
 export const uninstallPane = ({ file = defaultSettingsPath() }) => (fs.existsSync(file) ? setPane(file, null) : { file, backup: null, changed: false });
 
 // The optional status line. It never replaces a status line someone else set up.
-const oursStatus = s => s && typeof s.command === 'string' && s.command.includes(MARK) && s.command.endsWith(' statusline');
+const oursStatus = s => s && marked(s.command) && s.command.endsWith(' statusline');
 
 export function installStatusLine({ file = defaultSettingsPath(), command }) {
   const settings = read(file);

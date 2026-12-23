@@ -2,7 +2,7 @@
 // (and WezTerm) understand. Other terminals get the block-pixel town.
 
 export function detectGraphics(env = process.env) {
-  const forced = String(env.AGENT_TOWN_GRAPHICS || '').toLowerCase();
+  const forced = String(env.AGENT_ARCADIA_GRAPHICS || env.AGENT_TOWN_GRAPHICS || '').toLowerCase();
   if (forced === 'iterm' || forced === 'blocks') return forced;
   // tmux and screen swallow image sequences unless specially configured.
   if (env.TMUX || /^screen/.test(env.TERM || '')) return 'blocks';

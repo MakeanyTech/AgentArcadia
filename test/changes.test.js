@@ -9,7 +9,7 @@ import { changedFiles } from '../src/changes.js';
 import { normalize } from '../src/normalize.js';
 import { apply, emptyState } from '../src/town.js';
 
-const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agent-town.js');
+const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agent-arcadia.js');
 const OLD = new Date(Date.now() - 3600e3);
 const git = (dir, args, env = {}) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, stdio: 'pipe', env: { ...process.env, ...env } });
 const put = (dir, file, text = 'x', when) => { const f = path.join(dir, file); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); if (when) fs.utimesSync(f, when, when); };
@@ -97,7 +97,7 @@ test('the hook reports changed files even while the town is closed', async () =>
   const dir = repo(), home = fs.mkdtempSync(path.join(os.tmpdir(), 'at-home-'));
   put(dir, 'src/a.js', 'from a script');
   const out = await new Promise(resolve => {
-    const c = spawn(process.execPath, [BIN, 'hook'], { env: { ...process.env, AGENT_TOWN_PORT: '1', AGENT_TOWN_HOME: home } });
+    const c = spawn(process.execPath, [BIN, 'hook'], { env: { ...process.env, AGENT_ARCADIA_PORT: '1', AGENT_ARCADIA_HOME: home } });
     let o = ''; c.stdout.on('data', d => (o += d)); c.stderr.on('data', d => (o += d)); c.on('close', code => resolve([code, o]));
     c.stdin.end(JSON.stringify({ hook_event_name: 'PostToolUse', session_id: 's', cwd: path.join(dir, 'src'), tool_name: 'Bash', tool_input: { command: 'x' }, duration_ms: 100 }));
   });

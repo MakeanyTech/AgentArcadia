@@ -1,9 +1,9 @@
 {
-  "name": "agent-town",
-  "version": "0.1.9",
-  "description": "Your coding agents' real work, drawn as a little island town that grows while you wait.",
+  "name": "agent-arcadia",
+  "version": "0.2.0",
+  "description": "A beautiful island, grown from your coding agents' work.",
   "author": {
-    "name": "Agent Town"
+    "name": "Agent Arcadia"
   },
   "repository": "https://github.com/MakeanyTech/AgentTown",
   "license": "MIT",

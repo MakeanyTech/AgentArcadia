@@ -72,7 +72,7 @@ test('image mode is used in iTerm2 and WezTerm, but not inside tmux', () => {
   assert.equal(detectGraphics({ TERM_PROGRAM: 'WezTerm' }), 'iterm');
   assert.equal(detectGraphics({ TERM_PROGRAM: 'iTerm.app', TMUX: '/tmp/x' }), 'blocks');
   assert.equal(detectGraphics({ TERM_PROGRAM: 'Apple_Terminal' }), 'blocks');
-  assert.equal(detectGraphics({ TERM_PROGRAM: 'Apple_Terminal', AGENT_TOWN_GRAPHICS: 'iterm' }), 'iterm');
+  assert.equal(detectGraphics({ TERM_PROGRAM: 'Apple_Terminal', AGENT_ARCADIA_GRAPHICS: 'iterm' }), 'iterm');
 });
 
 test('images are sized to the cells they cover and capped', () => {

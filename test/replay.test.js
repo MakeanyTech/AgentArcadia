@@ -26,8 +26,8 @@ function check(town, r) {
 }
 
 for (const persist of [true, false]) test(`a replay starts at the last look and ends exactly at the town as it is (${persist ? 'saved' : 'in memory'})`, async () => {
-  const had = process.env.AGENT_TOWN_HOME;
-  process.env.AGENT_TOWN_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'at-home-'));
+  const had = process.env.AGENT_ARCADIA_HOME;
+  process.env.AGENT_ARCADIA_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'at-home-'));
   try {
     let town = createTown({ persist }), base = await listen(town);
     town.ingest(ev('UserPromptSubmit', { prompt: 'häuser 🏝' }));
@@ -48,12 +48,12 @@ for (const persist of [true, false]) test(`a replay starts at the last look and 
     assert.equal((await fetch(`${base}/api/seen?project=nope`, { method: 'POST' })).status, 404);
     await town.close();
     if (persist) { // a deleted history leaves nothing to compare with
-      fs.rmSync(path.join(process.env.AGENT_TOWN_HOME, 'events.jsonl'));
+      fs.rmSync(path.join(process.env.AGENT_ARCADIA_HOME, 'events.jsonl'));
       town = createTown({ persist }); base = await listen(town);
       assert.equal(await get(base), null);
       await town.close();
     }
-  } finally { if (had === undefined) delete process.env.AGENT_TOWN_HOME; else process.env.AGENT_TOWN_HOME = had; }
+  } finally { if (had === undefined) delete process.env.AGENT_ARCADIA_HOME; else process.env.AGENT_ARCADIA_HOME = had; }
 });
 
 test('the pane gets a summary once a longer run has stopped, until the next prompt', async () => {

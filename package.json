@@ -1,13 +1,13 @@
 {
-  "name": "agent-town",
-  "version": "0.1.9",
-  "description": "Your coding agents' real work, drawn as a little island town that grows while you wait.",
+  "name": "agent-arcadia",
+  "version": "0.2.0",
+  "description": "A beautiful island, grown from your coding agents' work.",
   "type": "module",
   "bin": {
-    "agent-town": "bin/agent-town.js"
+    "agent-arcadia": "bin/agent-arcadia.js"
   },
   "scripts": {
-    "start": "node bin/agent-town.js start",
+    "start": "node bin/agent-arcadia.js start",
     "test": "node --test"
   },
   "engines": {

@@ -12,9 +12,10 @@ export function isNewer(a, b) {
   return false;
 }
 
+// The second header is for a town from before 0.2.0, which only knows that one.
 function ask(method, path, timeout = 400) {
   return new Promise(resolve => {
-    const req = http.request({ host: '127.0.0.1', port: port(), path, method, timeout, headers: { 'x-agent-town': '1' } }, res => {
+    const req = http.request({ host: '127.0.0.1', port: port(), path, method, timeout, headers: { 'x-agent-arcadia': '1', 'x-agent-town': '1' } }, res => {
       let body = '';
       res.on('data', c => (body += c));
       res.on('end', () => resolve(res.statusCode === 200 ? body : null));

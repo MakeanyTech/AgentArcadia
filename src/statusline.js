@@ -63,5 +63,5 @@ export async function runStatusLine() {
   let input = {};
   try { input = JSON.parse(text); } catch {}
   const state = readState();
-  process.stdout.write(state ? statusLine(state, input) : `🏝 ${dim('Agent Town is asleep · run agent-town start')}`);
+  process.stdout.write(state ? statusLine(state, input) : `🏝 ${dim('Agent Arcadia is asleep · run agent-arcadia start')}`);
 }

@@ -7,13 +7,13 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createTown } from '../src/server.js';
 
-const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agent-town.js');
+const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agent-arcadia.js');
 const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'shop-')), NAME = path.basename(cwd);
 const everything = dir => fs.readdirSync(dir).map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
 const within = async (home, run) => {
-  const had = process.env.AGENT_TOWN_HOME;
-  process.env.AGENT_TOWN_HOME = home;
-  try { await run(); } finally { if (had === undefined) delete process.env.AGENT_TOWN_HOME; else process.env.AGENT_TOWN_HOME = had; }
+  const had = process.env.AGENT_ARCADIA_HOME;
+  process.env.AGENT_ARCADIA_HOME = home;
+  try { await run(); } finally { if (had === undefined) delete process.env.AGENT_ARCADIA_HOME; else process.env.AGENT_ARCADIA_HOME = had; }
 };
 
 test('contents, commands, output and errors never reach the disk, with the town down or up', async () => {
@@ -26,7 +26,7 @@ test('contents, commands, output and errors never reach the disk, with the town 
     { ...base, hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'SECRET' },
     { ...base, hook_event_name: 'Stop', last_assistant_message: 'SECRET' },
   ];
-  for (const e of [...events, events[1]]) spawnSync(process.execPath, [BIN, 'hook'], { input: JSON.stringify(e), env: { ...process.env, AGENT_TOWN_HOME: home, AGENT_TOWN_PORT: '1' } });
+  for (const e of [...events, events[1]]) spawnSync(process.execPath, [BIN, 'hook'], { input: JSON.stringify(e), env: { ...process.env, AGENT_ARCADIA_HOME: home, AGENT_ARCADIA_PORT: '1' } });
   assert.match(everything(home), /a\.js/);
   assert.doesNotMatch(everything(home), /SECRET/);
   await within(home, async () => {
