@@ -47,9 +47,10 @@ const IDLE_MS = 1200
 const DOWN_MS = 3000
 const WAKING_MS = 250
 
-// How the island is drawn: a picture, or colored text cells for a terminal
-// that cannot show pictures. A session can be on screen in two places at once.
-type Kind = 'png' | 'cells'
+// How the island is drawn: a picture, colored text cells for a terminal that
+// cannot show pictures, or no drawing at all where a browser beside the chat
+// shows it far better. A session can be on screen in two places at once.
+type Kind = 'png' | 'cells' | 'text'
 type Frame = {
   id?: string // the drawing's, absent when none was asked for
   png?: string | null
@@ -88,19 +89,26 @@ let lastStart = 0
 let problem: string | null = null // why the town could not be started
 let lastStatus = ''
 let width = 60
+let orcaShown = false // whether /town has brought Orca's browser up this session
 let looping = false
 let turn = 0 // which chain of ticks is current
 let lookNow = () => {} // fetches a frame at once, after a button changes the island
+
+// Whether this runs inside Orca, a desktop app for agents. Its terminal takes
+// no pictures, but its own browser, beside the chat, shows the town in full.
+async function inOrca($: EngineInterface): Promise<boolean> {
+  return (await $.env.get('TERM_PROGRAM')) === 'Orca' || !!(await $.env.get('ORCA_TAB_ID'))
+}
 
 // Which drawing suits this place. The app and other surfaces take pictures;
 // among terminals only a few do, and tmux gets in the way.
 async function kindFor($: EngineInterface, surface: string, isFullscreen?: boolean): Promise<Kind> {
   if (surface !== 'terminal') return 'png'
+  // In Orca blocks are too coarse for the island, and its browser is near:
+  // the pane there keeps to words, and `/town` opens the real view.
+  if (await inOrca($)) return 'text'
   if (await $.env.get('TMUX')) return 'cells'
   const program = await $.env.get('TERM_PROGRAM')
-  // Orca can show pictures, but Claude Code does not send it any: it goes by the
-  // name a terminal reports. Its browser, beside the chat, shows the town in full.
-  if (program === 'Orca') return 'cells'
   if (program === 'ghostty' || (await $.env.get('TERM')) === 'xterm-kitty') return 'png'
   const [major, minor] = String((await $.env.get('TERM_PROGRAM_VERSION')) ?? '').split('.').map(Number)
   return program === 'iTerm.app' && isFullscreen && (major! > 3 || (major === 3 && minor! >= 5)) ? 'png' : 'cells'
@@ -127,10 +135,12 @@ export const register: Register = on => {
           const isSeen = (await $.ui.panes().catch(() => [])).some(p => p.id === PANE && p.isPlaced)
           unseen = !isSeen
           const ask = async (kind: Kind): Promise<Frame> => {
-            const q = new URLSearchParams({ ...(kind === 'cells' ? { cols: String(size.cols), rows: String(size.rows) } : { w: String(w), h: String(h) }), after: String(Math.max(0, seq)) })
+            const q = new URLSearchParams({ ...(kind === 'png' ? { w: String(w), h: String(h) } : kind === 'cells' ? { cols: String(size.cols), rows: String(size.rows) } : {}), after: String(Math.max(0, seq)) })
             if (chosen) q.set('project', chosen)
             if (ids[kind]) q.set('since', ids[kind]!)
-            if (!isSeen) q.set('pic', '0') // still the words, for the line above the prompt
+            // No drawing wanted: for the line above the prompt, and in Orca,
+            // where the pane is words and the browser beside it shows the island.
+            if (!isSeen || kind === 'text') q.set('pic', '0')
             const res = await $.http.fetch(`${await townUrl($)}/api/frame?${q}`, { timeoutMs: 4000 })
             if (!res.ok) throw new Error(`town answered ${res.status}`)
             return JSON.parse(res.text)
@@ -178,6 +188,17 @@ export const register: Register = on => {
   on('command.run', { command: 'town' }, async $ => {
     await $.ui.open({ id: PANE, title: 'Agent Town', focus: true })
     $.ui.invalidate('ui.render')
+    // In Orca the town is whole in its own browser, right beside the chat. Bring
+    // it once a session; the pane's button brings it back after that.
+    if (!orcaShown && (await inOrca($))) {
+      orcaShown = true
+      const island = frame?.project
+      const opened = island ? await town($, 'open', '--island', island) : await town($, 'open')
+      if (!opened) {
+        orcaShown = false
+        $.ui.toast('Could not open the full view. Press "Open full view" above.')
+      }
+    }
     return { text: 'Agent Town is open beside the chat.' }
   })
 
@@ -221,14 +242,14 @@ export const register: Register = on => {
     const cols = width - 2
     const rows = Math.max(8, Math.round(cols * 0.3))
     const chosen = await read($, pick)
-    const isOrca = e.surface === 'terminal' && (await $.env.get('TERM_PROGRAM')) === 'Orca'
+    const isOrca = kind === 'text' // only an Orca terminal gets that kind
     // Without a color a terminal uses its own, which can be black on Claude
     // Code's dark theme. A Button takes its color from the Text inside it.
     const press = (key: string, label: string, onPress: () => Promise<void>, plain?: true) => (e.surface === 'terminal'
       ? <Button key={key} plain={plain} onPress={onPress}><Text color="text">{label}</Text></Button>
       : <Button key={key} label={label} plain={plain} onPress={onPress} />)
 
-    if (down || !frame || !(kind === 'cells' ? grid : png)) {
+    if (down || !frame || !(kind === 'text' ? true : kind === 'cells' ? grid : png)) {
       return (
         <Box flexDirection="column" gap={1}>
           <Text bold color="text">🏝 Agent Town</Text>
@@ -261,7 +282,9 @@ export const register: Register = on => {
             : names.length > 1 && <Text dimColor>following activity</Text>}
           {f.project && press('browser', isOrca ? 'Open full view' : 'Open in browser', async () => { if (!(await town($, 'open', '--island', f.project!))) $.ui.toast('Could not open the browser') }, true)}
         </Box>
-        {kind === 'cells' && e.surface === 'terminal'
+        {kind === 'text'
+          ? <Text dimColor>Press "Open full view" above: the island is whole in Orca's browser, beside the chat.</Text>
+          : kind === 'cells' && e.surface === 'terminal'
           ? (() => { const { Raster } = $.ui.resolve(e); return <Raster key="cells" {...grid!} /> })()
           : e.surface === 'desktop' && under
           // The desktop app builds a new, blank image for each new picture and

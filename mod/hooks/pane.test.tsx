@@ -217,7 +217,6 @@ test('with the pane closed, a line above the prompt shows the town and opens it'
 
 for (const [name, env, open] of [
   ['a terminal without pictures', { TERM: 'xterm-256color', TERM_PROGRAM: 'Apple_Terminal' }, 'Open in browser'],
-  ['Orca, whatever TERM says,', { TERM: 'xterm-kitty', TERM_PROGRAM: 'Orca' }, 'Open full view'],
 ] as const) test(`${name} gets the island as colored cells`, async ($, on) => {
   const clock = mock.clock(on), urls: string[] = []
   mock.env(on, env)
@@ -246,4 +245,54 @@ for (const [name, env, open] of [
   await clock.advance(1300)
   expect(urls.at(-1)).toContain('cols=40') // the pane's own width
   await ui.unmount()
+})
+
+// The Orca terminal takes no pictures, and blocks there are too coarse for the
+// island: its own browser, beside the chat, shows it whole.
+test('in Orca the pane is words, and /town opens the full view', async ($, on) => {
+  const clock = mock.clock(on), urls: string[] = [], ran: string[][] = []
+  mock.env(on, { TERM: 'xterm-kitty', TERM_PROGRAM: 'Orca', HOME: '/home/sam' })
+  on('command.register', () => ({ value: { command: 'town' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.status', () => ({ value: undefined }))
+  on('fs.exists', () => ({ value: true }))
+  on('fs.read', () => ({ value: '/n/node' }))
+  on('process.run', (_, e) => { ran.push([...e.argv]); return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } } })
+  on('http.fetch', (_, e) => { urls.push(e.url); return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify(frame(urls.length)) } } })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  expect(urls.every(u => u.includes('pic=0'))).toBe(true) // no drawing asked for
+  expect(urls.some(u => u.includes('cols=') || u.includes('w='))).toBe(false)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.findAll({ type: 'Image' })).length).toBe(0)
+  expect((await ui.findAll({ type: 'Raster' })).length).toBe(0)
+  const texts = await ui.findAll({ type: 'Text' })
+  expect(JSON.stringify(texts)).toContain('Open full view')
+  // Every word has a color of its own: a terminal's default can be unreadable.
+  expect(texts.filter(t => !(t.props as any).color && !(t.props as any).dimColor).length).toBe(0)
+  await ui.unmount()
+  const { text } = await $.command.run({ command: 'town' })
+  expect(text).toContain('Agent Town is open')
+  expect(ran.at(-1)!.slice(-3)).toEqual(['open', '--island', 'demo'])
+  const before = ran.length
+  await $.command.run({ command: 'town' }) // once a session; the button brings it back
+  expect(ran.length).toBe(before)
+})
+
+test('outside Orca, /town opens only the pane', async ($, on) => {
+  const clock = mock.clock(on), ran: string[][] = []
+  mock.env(on, { TERM: 'xterm-256color', TERM_PROGRAM: 'Apple_Terminal', HOME: '/home/sam' })
+  on('command.register', () => ({ value: { command: 'town' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-town', title: 'Agent Town', isShown: true, isFocused: false, isPlaced: true }] }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.status', () => ({ value: undefined }))
+  on('process.run', (_, e) => { ran.push([...e.argv]); return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } } })
+  on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify(frame(1)) } }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  await $.command.run({ command: 'town' })
+  expect(ran.length).toBe(0)
 })
