@@ -18,6 +18,16 @@ While Claude Code works, a small worker walks around your town:
 
 Each project is its own island. Each folder is a district with its own roof color, and each file is a building. The more work goes into a file, the taller it gets, up to 8 floors: each edit counts a little, plus the lines it changed, so a one-line fix adds a bit and a big new file starts out taller. Buildings never shrink. The town is saved, so it keeps growing day after day.
 
+Work that leaves no file behind grows the middle of town, in six stages:
+
+| When agents… | This grows |
+|---|---|
+| read, search and research | the **library**, up to a gold-domed observatory |
+| run commands and tests | the **forge**, up to a tall works with three chimneys |
+| finish a reply, even plain chat | the **town tree**, from a sapling to a great tree full of lanterns |
+
+One reply counts for up to 10 reads and 10 commands, and an island counts up to 10 replies a day, so a great tree takes at least 25 days. Point at any of the three in the browser to see how far it has come. Only counts are kept, not what was read, run or said.
+
 No two people get the same town. The first time it runs, Agent Town picks a random number for you and saves it, and each project's island is made from that: its land and season (meadow, autumn, desert, snow, blossom or tropical), coastline, colors, building types and street plan. Your town looks the same every time you open it, and a teammate's town for the same project looks different. What things mean never varies: height is work on the file, roof color is the folder, lit windows are passing tests.
 
 ![The same project as six different islands: meadow, autumn, snow, blossom, desert and tropical](docs/islands.png)

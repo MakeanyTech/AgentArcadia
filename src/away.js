@@ -64,10 +64,18 @@ export function createAway({ persist = true } = {}) {
     return out;
   }
 
+  // The island as they saw it. One from before the center could grow gets the
+  // center of now, so nothing seems to have grown since.
+  function seen(m, p) {
+    const was = m.town.projects[p.name];
+    if (was && !was.center) was.center = structuredClone(p.center);
+    return was;
+  }
+
   // What the browser needs to play it, or null when there is nothing to show.
   function replay(who, state, name) {
     const m = marks[keyOf(who, name)], p = state.projects[name];
-    const sum = m && p ? summarize(m.town.projects[name], p) : null;
+    const sum = m && p ? summarize(seen(m, p), p) : null;
     return sum && { project: name, from: m.at, summary: sum.text, town: m.town, events: since(m.pos, name) };
   }
 
@@ -76,7 +84,7 @@ export function createAway({ persist = true } = {}) {
     const m = marks[keyOf('prompt', name)], p = state.projects[name];
     if (!m || !p || p.updated - m.at < PAUSE_MS) return null;
     if (Object.values(state.sessions).some(s => s.project === name && s.status === 'working')) return null;
-    const sum = summarize(m.town.projects[name], p);
+    const sum = summarize(seen(m, p), p);
     return sum && sum.text;
   }
 

@@ -3,7 +3,7 @@
 import { CanvasRaster } from './canvas.js';
 import { bounds, drawIsoTown, isoSpot } from './src/gfx/iso.js';
 import { plazaOf } from './src/style.js';
-import { apply } from './src/town.js';
+import { apply, COUNTS, STAGES, stagesOf } from './src/town.js';
 import { plan } from './src/replay.js';
 import { rgb, strHash } from './src/tui/pixels.js';
 
@@ -267,11 +267,22 @@ cv.addEventListener('pointermove', e => {
   const p = state.projects[current];
   const bd = p && Object.values(p.buildings).find(q => q.x === gx && q.y === gy);
   const tip = $('tip');
-  if (!bd) { tip.hidden = true; return; }
-  tip.innerHTML = `<b>${esc(base(bd.file))}</b>${esc(bd.file)}<br>${bd.floors} floor${bd.floors === 1 ? '' : 's'} · ${bd.edits} edit${bd.edits === 1 ? '' : 's'}${bd.fire ? ' · on fire' : bd.lit ? ' · tests green' : ''}`;
+  const spot = !bd && centerTip(p, gx, gy);
+  if (!bd && !spot) { tip.hidden = true; return; }
+  tip.innerHTML = spot || `<b>${esc(base(bd.file))}</b>${esc(bd.file)}<br>${bd.floors} floor${bd.floors === 1 ? '' : 's'} · ${bd.edits} edit${bd.edits === 1 ? '' : 's'}${bd.fire ? ' · on fire' : bd.lit ? ' · tests green' : ''}`;
   tip.hidden = false;
   tip.style.left = Math.min(mx + 14, W - 290) + 'px'; tip.style.top = (my + 14) + 'px';
 });
+// What the library, the forge and the town tree say about themselves.
+function centerTip(p, gx, gy) {
+  if (!p) return '';
+  const plaza = plazaOf(p), is = at => at[0] === gx && at[1] === gy;
+  const k = is(plaza.library) ? 'library' : is(plaza.forge) ? 'forge' : gx === 0 && gy === 0 ? 'tree' : '';
+  if (!k) return '';
+  const n = (p.center || {})[COUNTS[k]] || 0, next = STAGES[k].find(v => v > n), stage = stagesOf(p)[k];
+  const [name, by] = { library: ['Library', 'grows as agents read'], forge: ['Forge', 'grows as agents run commands'], tree: ['Town tree', 'grows with every finished reply'] }[k];
+  return `<b>${name}</b>${by}<br>${n} counted · ${next ? `${stage === 1 && k === 'tree' ? 'planted' : 'grows'} at ${next}` : 'fully grown'}`;
+}
 cv.addEventListener('pointerleave', () => { $('tip').hidden = true; });
 function zoomBy(f, mx = W / 2, my = H / 2) { userCam = true; const s = Math.max(.2, Math.min(3, cam.s * f)); cam.x = mx - (mx - cam.x) * s / cam.s; cam.y = my - (my - cam.y) * s / cam.s; cam.s = s; }
 // Two fingers move the map and a pinch zooms where the pointer is. Browsers send

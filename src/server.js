@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalize } from './normalize.js';
-import { apply, emptyState, ensureSeeds } from './town.js';
+import { apply, creditPast, emptyState, ensureSeeds } from './town.js';
 import { newSeed } from './style.js';
-import { loadState, saveState, appendEvent, drainInbox, dropErrors } from './store.js';
+import { loadState, saveState, appendEvent, drainInbox, dropErrors, pastEvents } from './store.js';
 import { createViewer } from './frames.js';
 import { createSeen } from './seen.js';
 import { createAway } from './away.js';
@@ -22,6 +22,8 @@ export function createTown({ persist = true, onQuit = null } = {}) {
   let state = persist ? loadState() : emptyState();
   // Save a new seed right away, so the town looks the same next time.
   if (ensureSeeds(state, newSeed) && persist) saveState(state);
+  // Before any new event is applied, or it would count twice.
+  if (persist && creditPast(state, pastEvents)) saveState(state);
   const clients = new Set();
   let saveTimer = null;
   const isRepeat = createSeen();

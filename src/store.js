@@ -47,6 +47,15 @@ export function dropErrors() {
   } catch { return false; }
 }
 
+// Every event the town has saved, oldest first.
+export function pastEvents() {
+  let text = '';
+  try { text = fs.readFileSync(files.events(), 'utf8'); } catch {}
+  const out = [];
+  for (const l of text.split('\n')) if (l) try { out.push(JSON.parse(l)); } catch {}
+  return out;
+}
+
 // Events that arrived while the town was not running, as slim() leaves them.
 export function appendInbox(raw) {
   const f = files.inbox();

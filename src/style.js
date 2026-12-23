@@ -85,7 +85,12 @@ const remember = (max, make) => {
 
 const styleFor = remember(200, seed => {
   const of = (list, salt) => list[hash(seed, salt) % list.length];
-  const [home, library, forge, park] = shuffled(CORNERS, seed, 5);
+  const at = shuffled(CORNERS, seed, 5);
+  // The front corner is for the low park: anything taller would hide the town
+  // tree. Whatever was dealt that corner takes the park's.
+  const front = at.indexOf(CORNERS[0]);
+  [at[3], at[front]] = [at[front], at[3]];
+  const [home, library, forge, park] = at;
   return {
     theme: of(THEMES, 2),
     colors: shuffled(of(PALETTES, 3), seed, 4),

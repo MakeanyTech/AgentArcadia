@@ -1,6 +1,6 @@
 // Draws one island as top-down pixel art. Buildings are seen slightly from
 // the front, so each floor adds height and rows further down overlap the ones above.
-import { isRoad } from '../town.js';
+import { isRoad, stagesOf } from '../town.js';
 import { bounds as boundsOf, buildingLook, isCoast, landOf, plazaOf, sceneryOf, townStyle } from '../style.js';
 import { rgb, shade, hash, strHash } from './pixels.js';
 
@@ -110,6 +110,16 @@ function tree(cv, L, gx, gy, [shape, leafHex, leaf2Hex, snowy]) {
   }
   // Shadow to the lower right.
   cv.darken(cx + Math.ceil(r), base - 1, 0.82);
+}
+
+// The tree in the middle of the square: the island's own kind, larger each stage.
+function townTree(cv, L, kind, stage) {
+  const { T, ox, oy } = L, size = Math.max(3, Math.round(T * [0, 0.7, 1, 1.3, 1.6, 1.9][stage - 1])), half = Math.floor(T / 2);
+  // A tile of that size, with its foot where this one's is.
+  tree(cv, { T: size, ox: ox + half - Math.floor(size / 2), oy: oy + T - size }, 0, 0, kind);
+  if (stage < 5) return;
+  const cx = ox + half, y = oy + T - Math.round(size * 0.55);
+  for (const [dx, dy] of [[-0.2, 0], [0.2, 0], [0, -0.15], ...(stage > 5 ? [[-0.1, -0.3], [0.12, -0.32], [0, 0.12]] : [])]) cv.set(cx + Math.round(dx * size), y + Math.round(dy * size), P.winOn, 1);
 }
 
 function garden(cv, L, gx, gy, what, [, leaf, leaf2], theme) {
@@ -256,11 +266,17 @@ export function drawTown(cv, view) {
   const night = view.night;
   objs.push({ gx: plaza.park[0], gy: plaza.park[1], draw: () => park(cv, L, plaza.park, parkKind, theme) });
   objs.push({ gx: plaza.home[0], gy: plaza.home[1], draw: () => { tops.home = building(cv, L, ...plaza.home, 1, rgb('#c0704f'), { lit: night, snow }); } });
-  objs.push({ gx: plaza.library[0], gy: plaza.library[1], draw: () => { tops.library = building(cv, L, ...plaza.library, 2, rgb('#6a6fb8'), { lit: night, wall: rgb('#eee8f6'), wall2: rgb('#d6cfe6') }); } });
+  const stage = stagesOf(p);
+  objs.push({ gx: plaza.library[0], gy: plaza.library[1], draw: () => {
+    tops.library = building(cv, L, ...plaza.library, [2, 3, 3, 4, 5, 5][stage.library - 1], rgb(stage.library === 6 ? '#d9a62e' : '#6a6fb8'), { kind: stage.library > 2 ? 'dome' : 'cottage', lit: night, wall: rgb('#eee8f6'), wall2: rgb('#d6cfe6') });
+  } });
+  if (stage.tree > 1) objs.push({ gx: 0, gy: 0, draw: () => townTree(cv, L, theme.trees[0], stage.tree) });
   objs.push({ gx: plaza.forge[0], gy: plaza.forge[1], draw: () => {
-    const top = tops.forge = building(cv, L, ...plaza.forge, 1, rgb('#4a403b'), { wall: rgb('#9a8f82'), wall2: rgb('#7d7368'), door: view.busyForge ? P.fire2 : rgb('#3a302b'), doorGlow: view.busyForge, fire: p && p.forgeFire, t });
+    const top = tops.forge = building(cv, L, ...plaza.forge, [1, 2, 2, 3, 3, 4][stage.forge - 1], rgb('#4a403b'), { wall: rgb('#9a8f82'), wall2: rgb('#7d7368'), door: view.busyForge ? P.fire2 : rgb('#3a302b'), doorGlow: view.busyForge, fire: p && p.forgeFire, t });
     const cx = plaza.forge[0] * T + L.ox + T - Math.max(2, Math.round(T / 4)) - 1;
     cv.rect(cx, top - 1, Math.max(1, Math.round(T / 8)), Math.max(2, Math.round(T / 3)), rgb('#5a504a'));
+    const more = [0, 0, 1, 1, 2, 2][stage.forge - 1], gap = Math.max(2, Math.round(T / 4));
+    for (let i = 1; i <= more; i++) cv.rect(cx - i * gap, top - 1, Math.max(1, Math.round(T / 8)), Math.max(2, Math.round(T / 3)), rgb('#5a504a'));
     if (view.busyForge) for (let i = 0; i < 4; i++) {
       const f = Math.floor(t * 10) + i;
       cv.set(cx + (hash(f, i) % 5) - 2, top - 2 - (hash(i, f) % Math.max(3, T / 2)), i % 2 ? P.spark : P.fire3, 1);

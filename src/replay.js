@@ -1,6 +1,8 @@
 // "While you were away": what changed on one island since a snapshot of it, and
 // how to play the events since then quickly. The browser uses this file too.
 
+import { stagesOf } from './town.js';
+
 // One island as it is now, on its own, so events can be applied to it later.
 export function snapshot(state, name) {
   const p = state.projects[name];
@@ -21,14 +23,16 @@ export function summarize(before, now) {
     if (b.edits && !(was && was.edits)) built++;
     else if (was && b.floors > was.floors) grew++;
   }
+  const a = stagesOf(before), b = stagesOf(now), center = Object.keys(b).filter(k => b[k] > a[k]);
   const fires = now.stats.fires - before.stats.fires, greens = now.stats.greens - before.stats.greens;
   const text = [
     ...some(built, 'new building', 'new buildings'),
     ...(built ? some(grew, 'grew taller', 'grew taller') : some(grew, 'building grew taller', 'buildings grew taller')),
+    ...center.map(k => (k === 'tree' && a.tree === 1 ? 'a tree was planted' : `the ${k === 'tree' ? 'town tree' : k} grew`)),
     ...(fires > 0 ? [`${fires} ${fires === 1 ? 'fire' : 'fires'}${burning ? `, ${burning} still burning` : fires === 1 ? ', now out' : ', all out'}`] : []),
     ...(greens > 0 ? ['tests passed'] : []),
   ].join(' · ');
-  return text ? { built, grew, fires: Math.max(0, fires), burning, greens: Math.max(0, greens), text } : null;
+  return text ? { built, grew, center, fires: Math.max(0, fires), burning, greens: Math.max(0, greens), text } : null;
 }
 
 const BIG_S = 10, ALL_S = 18; // the longest the big moments, and everything, may take

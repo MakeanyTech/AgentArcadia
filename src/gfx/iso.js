@@ -1,6 +1,6 @@
 // The isometric town. Drawn with a Raster for images (iTerm2, the desktop pane)
 // and with web/canvas.js in the browser, so both show the same town.
-import { isRoad } from '../town.js';
+import { isRoad, stagesOf } from '../town.js';
 import { bounds as boundsOf, buildingLook, isCoast, landOf, plazaOf, sceneryOf, townStyle } from '../style.js';
 import { rgb, shade, hash } from '../tui/pixels.js';
 
@@ -306,6 +306,55 @@ function park(R, [gx, gy], what, T, t) {
   }
 }
 
+// The library, taller at each stage, with a dome and in the end a telescope.
+function library(R, at, cx, cy, stage, o) {
+  const h = [52, 74, 74, 96, 118, 118][stage - 1];
+  box(R, ...at, h, rgb(stage === 6 ? '#d9a62e' : '#6a6fb8'), { ...o, kind: stage > 2 ? 'dome' : 'cottage', rh: 26, wl: rgb('#efe9f7'), wr: rgb('#d3cbe6') });
+  if (stage > 4) { R.line(cx + 6, cy - h - 13, cx + 27, cy - h - 29, 7, rgb('#4d5390')); R.line(cx + 23, cy - h - 26, cx + 29, cy - h - 30.5, 9, C.winOn); }
+}
+
+// The forge, with more floors and chimneys at each stage. Returns the top of
+// its first chimney, where the sparks come out.
+function forge(R, at, cx, cy, stage, o, t) {
+  const h = [30, 52, 52, 74, 74, 96][stage - 1], n = [1, 1, 2, 2, 3, 3][stage - 1];
+  box(R, ...at, h, rgb('#4a403b'), { ...o, wl: rgb('#9a8f82'), wr: rgb('#7a7066') });
+  for (let i = 0; i < n; i++) {
+    const x = cx + [6, -15, -4][i], y = cy - h - [32, 27, 42][i];
+    R.rect(x, y, 10, [26, 23, 34][i], rgb(i === 2 ? '#6b5e56' : '#5a504a'));
+    if (stage > 3) R.rect(x - 1, y, 12, 4, rgb('#c9743a'));
+    if (stage > 1) for (let q = 0; q < 3; q++) { const k = (t * 0.25 + q / 3 + i * 0.2) % 1; R.circle(x + 5 + k * 16, y - 5 - k * 30, 4 + k * 6, C.white, 0.4 * (1 - k)); }
+  }
+  return [cx + 11, cy - h - 32];
+}
+
+// The tree in the middle of the square, of the island's own kind. Returns where
+// its lanterns hang.
+const LAMPS = {
+  round: [[-15, -20], [-6, -17], [6, -17], [15, -20], [-9, -32], [9, -32], [0, -26], [-4, -43], [6, -41]],
+  pine: [[-9, -12], [0, -11], [9, -12], [-6, -21], [6, -21], [0, -27], [-3, -32], [3, -34], [0, -41]],
+  cactus: [[-10, -25], [10, -29], [0, -33], [-10, -17], [10, -20], [0, -23], [0, -14], [-3, -28], [3, -18]],
+  palm: [[-14, -30], [20, -29], [-7, -41], [16, -41], [-2, -25], [14, -25], [4, -35], [-10, -34], [19, -36]],
+};
+const TREE_SIZE = [0, 0.45, 0.8, 1.15, 1.5, 1.85];
+function townTree(R, T, stage, cam) {
+  const [shape, leaf, leaf2] = T.trees[0], [cx, cy] = ctr(0, 0), k = TREE_SIZE[stage - 1];
+  R.ellipse(cx, cy + 2, 11 + 7 * k, 5.5 + 3.5 * k, C.stone2); R.ellipse(cx, cy, 11 + 7 * k, 5.5 + 3.5 * k, C.stone); R.ellipse(cx, cy, 8 + 6 * k, 4 + 3 * k, T.grass[0]);
+  if (shape === 'round') {
+    // A fuller crown than the trees around town.
+    R.rect(cx - 2.5 * k, cy - 20 * k, 5 * k, 20 * k, C.trunk);
+    for (const [x, y, r] of [[-9, -25, 11], [9, -25, 11], [0, -34, 14]]) R.circle(cx + x * k, cy + y * k, r * k, leaf);
+    for (const [x, y, r] of [[-10, -29, 7], [6, -30, 7], [-3, -39, 9]]) R.circle(cx + x * k, cy + y * k, r * k, leaf2);
+  } else {
+    // The town's own tree, drawn larger around its foot.
+    R.setTransform(cam.s * k, cam.tx + cam.s * cx * (1 - k), cam.ty + cam.s * cy * (1 - k));
+    tree(R, 0, 0, T.trees[0]);
+    R.setTransform(cam.s, cam.tx, cam.ty);
+  }
+  const lamps = stage < 5 ? [] : LAMPS[shape].slice(0, stage < 6 ? 6 : 9).map(([x, y]) => [cx + x * k, cy + y * k]);
+  for (const [x, y] of lamps) { R.circle(x, y, 5, C.winOn, 0.35); R.circle(x, y, 2.6, C.winOn); }
+  return lamps;
+}
+
 function fire(R, cx, top, t) {
   for (let i = 0; i < 3; i++) {
     const fx = cx - 14 + i * 14, fl = 26 + Math.sin(t * 18 + i * 2) * 7;
@@ -379,15 +428,23 @@ export function drawIsoTown(R, view) {
     R.rect(cx + 8, cy - 56, 6, 14, rgb('#8a4f3a'));
     box(R, ...at, 30, rgb('#c0704f'), { lit: nl, glow, snow });
   });
-  put('library', at => box(R, ...at, 52, rgb('#6a6fb8'), { rh: 26, lit: nl, glow, snow, wl: rgb('#efe9f7'), wr: rgb('#d3cbe6') }));
+  const stage = stagesOf(p);
+  put('library', (at, [cx, cy]) => library(R, at, cx, cy, stage.library, { lit: nl, glow, snow }));
   put('forge', (at, [cx, cy]) => {
-    box(R, ...at, 30, rgb('#4a403b'), { wl: rgb('#9a8f82'), wr: rgb('#7a7066'), door: busy ? rgb('#ff9a3d') : rgb('#3a302b') });
-    R.rect(cx + 6, cy - 62, 10, 26, rgb('#5a504a'));
+    const [x, y] = forge(R, at, cx, cy, stage.forge, { lit: nl && stage.forge > 1, glow, door: busy ? rgb('#ff9a3d') : rgb('#3a302b') }, t);
     if (busy) items.fires.push(() => {
-      for (let i = 0; i < 9; i++) { const n = Math.floor(t * 10) + i; R.circle(cx + 11 + ((hash(n, i) % 100) / 100 - 0.5) * 28, cy - 66 - ((hash(i, n) % 100) / 100) * 36, 1.7, i % 2 ? C.spark1 : C.spark2); }
+      for (let i = 0; i < 9; i++) { const n = Math.floor(t * 10) + i; R.circle(x + ((hash(n, i) % 100) / 100 - 0.5) * 28, y - 4 - ((hash(i, n) % 100) / 100) * 36, 1.7, i % 2 ? C.spark1 : C.spark2); }
     });
-    if (p && p.forgeFire) items.fires.push(() => fire(R, cx, cy - 62, t));
+    if (p && p.forgeFire) items.fires.push(() => fire(R, cx, y, t));
   });
+  if (stage.tree > 1) items.push([1.02, () => {
+    const lamps = townTree(R, T, stage.tree, cam);
+    // Lit windows drawn so far are behind the tree: they must not shine through it.
+    const k = TREE_SIZE[stage.tree - 1], [tx, ty] = ctr(0, 0), wide = T.trees[0][0] === 'round' ? 22 : 11;
+    const hidden = g => Math.hypot(...[0, 1].map(i => g.reduce((n, q) => n + q[i], 0) / 4 - [tx, ty - 29 * k][i])) < wide * k;
+    glow.splice(0, glow.length, ...glow.filter(g => !hidden(g)));
+    if (nl) items.fires.push(() => { for (const [x, y] of lamps) { R.circle(x, y, 8, C.winOn, 0.2); R.circle(x, y, 2.8, C.winOn); } });
+  }]);
   put('park', at => park(R, at, style.park, T, t));
   for (const [i, j, what, kind] of sceneryOf(p, land, isRoad)) {
     const col = ink(kind);

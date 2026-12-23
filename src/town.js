@@ -50,6 +50,54 @@ export function floorsFor(work) {
   return Math.min(MAX_FLOORS, 1 + Math.floor(Math.sqrt(Math.max(0, work) / FLOOR_WORK)));
 }
 
+// The center grows from work that leaves no file behind: reading grows the
+// library, commands grow the forge, and finished replies grow the town tree.
+// Only counts are kept. One reply counts for so much of each, and an island for
+// so many replies a day, so size means steady work and not one long run.
+export const STAGES = { library: [0, 10, 50, 200, 600, 1500], forge: [0, 10, 50, 200, 600, 1500], tree: [0, 5, 20, 50, 120, 250] };
+export const COUNTS = { library: 'reads', forge: 'commands', tree: 'replies' };
+const PER_REPLY = 10, PER_DAY = 10;
+const GREW = { library: 'The library grew', forge: 'The forge grew', tree: 'The town tree grew' };
+const newCenter = () => ({ reads: 0, commands: 0, replies: 0, day: '', today: 0 });
+const dayOf = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+
+// How far each has come, from 1 to 6. A tree at 1 is not planted yet.
+export function stagesOf(p) {
+  const c = (p && p.center) || {};
+  return Object.fromEntries(Object.entries(STAGES).map(([k, steps]) => [k, steps.filter(n => (c[COUNTS[k]] || 0) >= n).length]));
+}
+
+// Counts one event toward the center. Returns what reached a new stage, if any.
+function tally(p, s, e, ts) {
+  const c = (p.center ||= newCenter());
+  if (e.ev === 'UserPromptSubmit') { s.turn = { reads: 0, commands: 0, done: false }; return null; }
+  const turn = (s.turn ||= { reads: 0, commands: 0, done: false });
+  let what = null;
+  if (e.ev === 'PostToolUse') what = e.kind === 'read' ? 'library' : e.kind === 'run' ? 'forge' : null;
+  else if (e.ev === 'Stop' && !turn.done) { turn.done = true; what = 'tree'; }
+  if (!what) return null;
+  if (what === 'tree') {
+    const day = dayOf(ts);
+    if (c.day !== day) { c.day = day; c.today = 0; }
+    if (c.today >= PER_DAY) return null;
+    c.today++;
+  } else if (turn[COUNTS[what]]++ >= PER_REPLY) return null;
+  return STAGES[what].includes(++c[COUNTS[what]]) ? what : null;
+}
+
+// Gives islands saved before the center grew the credit for their past, from
+// the town's own history. Returns whether anything changed.
+export function creditPast(state, events) {
+  const owed = Object.values(state.projects).filter(p => !p.center), sessions = {};
+  if (!owed.length) return false;
+  for (const p of owed) p.center = newCenter();
+  for (const e of events()) {
+    const p = e && owed.find(q => q.name === e.project);
+    if (p) tally(p, (sessions[e.sid] ||= {}), e, e.ts);
+  }
+  return true;
+}
+
 function project(state, name, ts) {
   if (!state.projects[name]) {
     const occ = {};
@@ -59,6 +107,7 @@ function project(state, name, ts) {
       name, seed: islandSeed(state.seed, name), created: ts, updated: ts,
       districts: {}, buildings: {}, occ,
       forgeFire: false,
+      center: newCenter(),
       stats: { runs: 0, edits: 0, fires: 0, greens: 0 },
     };
   }
@@ -179,6 +228,7 @@ export function apply(state, e) {
   s.project = e.project;
   // Before the result, so a command that edits and then tests lights or burns what it edited.
   if (e.files) buildAll(state, p, s, e.files, ts);
+  const grew = tally(p, s, e, ts);
 
   switch (e.ev) {
     case 'SessionStart':
@@ -250,6 +300,7 @@ export function apply(state, e) {
       feed(state, ts, e.project, 'The agent stopped with an error', 'fire');
       break;
   }
+  if (grew) feed(state, ts, e.project, grew === 'tree' && stagesOf(p).tree === 2 ? 'A tree was planted in the square' : GREW[grew], 'build');
   return state;
 }
 
