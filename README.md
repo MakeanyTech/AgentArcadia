@@ -39,8 +39,10 @@ Start a new Claude Code session, or restart the Claude desktop app. In the deskt
 This also gives you the `agent-town` command, for the terminal view and the status line.
 
 ```bash
-npm install -g agent-town
+npm install -g @makeanytech/agent-town
 ```
+
+The package is scoped on purpose: `agent-town` on npm has been someone else's project since 2026-03, so the unscoped name installs their code, and their `0.2.0` is above every version we have. If you installed it unscoped, get rid of it with `npm uninstall -g agent-town`. The command you type is still `agent-town`, wherever the package came from.
 
 ```bash
 agent-town install --pane
@@ -63,7 +65,7 @@ To have Claude Code do this by itself, run `/plugin` in a terminal session, open
 The npm package:
 
 ```bash
-npm update -g agent-town
+npm update -g @makeanytech/agent-town
 ```
 
 ## Look at the town
@@ -89,7 +91,7 @@ claude plugin uninstall agent-town
 The npm package:
 
 ```bash
-agent-town uninstall && npm uninstall -g agent-town
+agent-town uninstall && npm uninstall -g @makeanytech/agent-town
 ```
 
 Your towns stay in `~/.agent-town/` until you delete that folder.
@@ -129,4 +131,4 @@ test/               node --test
 
 Run it from a clone with `node bin/agent-town.js` in place of `agent-town`. Tests: `npm test`, and `claude plugin test mod` for the pane.
 
-For a release, set the same version in `package.json`, `.claude-plugin/plugin.json` and `mod/.claude-plugin/plugin.json` (a test checks they match), push, then `npm publish`.
+For a release, set the same version in `package.json`, `.claude-plugin/plugin.json` and `mod/.claude-plugin/plugin.json` (a test checks they match), push, then `npm publish`. `publishConfig.access` in `package.json` is what makes plain `npm publish` work for a scoped package; before the first one, the `@makeanytech` scope has to exist on npm (npmjs.com → Organizations → Create organization, free for public packages).

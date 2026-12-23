@@ -14,10 +14,22 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const json = f => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'at-pkg-'));
 
-test('every manifest has the same name and version', () => {
-  const all = ['package.json', '.claude-plugin/plugin.json', 'mod/.claude-plugin/plugin.json'].map(json);
-  assert.deepEqual(new Set(all.map(m => `${m.name}@${m.version}`)).size, 1);
-  assert.equal(json('.claude-plugin/marketplace.json').plugins[0].name, all[0].name);
+test('the npm package is scoped, and the command people type is not', () => {
+  const pkg = json('package.json');
+  // `agent-town` on npm has been someone else's since 2026-03, their 0.2.0 is
+  // above every version we have, so unscoped install and update fetch them.
+  assert.equal(pkg.name, '@makeanytech/agent-town');
+  assert.deepEqual(Object.keys(pkg.bin), ['agent-town']);
+  // A scoped package publishes as private unless the manifest says otherwise.
+  assert.equal(pkg.publishConfig.access, 'public');
+});
+
+test('every manifest has the same version, and the plugins the same name', () => {
+  const pkg = json('package.json');
+  const plugins = ['.claude-plugin/plugin.json', 'mod/.claude-plugin/plugin.json'].map(json);
+  assert.deepEqual(new Set(plugins.map(m => m.name)), new Set(['agent-town']));
+  assert.equal(json('.claude-plugin/marketplace.json').plugins[0].name, plugins[0].name);
+  assert.deepEqual(new Set([pkg, ...plugins].map(m => m.version)), new Set([pkg.version]));
 });
 
 test('the plugin listens to the same events, in the same way, as the installer', () => {

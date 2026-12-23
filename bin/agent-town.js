@@ -94,7 +94,7 @@ switch (cmd) {
     const { install, installPane, installStatusLine, hookCommand, defaultSettingsPath } = await import('../src/install.js');
     const file = typeof flag('--settings') === 'string' ? path.resolve(flag('--settings')) : defaultSettingsPath();
     if (/[\\/]_npx[\\/]/.test(SELF)) {
-      console.error('npx runs from a temporary folder, so Claude Code would lose the town later. Install it first:\n  npm install -g agent-town\n  agent-town install --pane');
+      console.error('npx runs from a temporary folder, so Claude Code would lose the town later. Install it first:\n  npm install -g @makeanytech/agent-town\n  agent-town install --pane');
       process.exit(1);
     }
     noteNode();

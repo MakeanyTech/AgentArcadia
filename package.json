@@ -1,5 +1,5 @@
 {
-  "name": "agent-town",
+  "name": "@makeanytech/agent-town",
   "version": "0.1.8",
   "description": "Your coding agents' real work, drawn as a little island town that grows while you wait.",
   "type": "module",
@@ -32,6 +32,9 @@
     "hooks",
     "terminal"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/MakeanyTech/AgentTown.git"
