@@ -39,7 +39,7 @@ Agent Arcadia needs [Node](https://nodejs.org) 18 or newer. It has no other depe
 ### As a Claude Code plugin
 
 ```bash
-claude plugin install agent-arcadia --marketplace MakeanyTech/AgentTown
+claude plugin install agent-arcadia --marketplace MakeanyTech/AgentArcadia
 ```
 
 Start a new Claude Code session, or restart the Claude desktop app. In the desktop app the town opens in a pane next to your chat and starts by itself. In a terminal session, type `/town`.
