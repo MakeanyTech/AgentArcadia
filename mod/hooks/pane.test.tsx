@@ -228,6 +228,10 @@ for (const [name, env, open, want] of [
   // the protocol is named, but nobody was told to send, so a promise of a
   // picture would leave the pane holding nothing where the island should be.
   ['an Orca terminal nothing was told for', { TERM: 'xterm-256color', TERM_PROGRAM: 'Orca', ORCA_IMAGE_PROTOCOL: 'kitty' }, 'Open full view', 'cells'],
+  // ...and neither carries a picture through a multiplexer, which swallows the
+  // sequences while keeping the outer terminal's name and variables.
+  ['a screen inside a picturing Orca', { TERM: 'screen.xterm-256color', TERM_PROGRAM: 'Orca', ORCA_IMAGE_PROTOCOL: 'kitty', CLAUDE_CODE_FORCE_TERMINAL_IMAGES: '1' }, 'Open full view', 'cells'],
+  ['a tmux inside a picturing Orca', { TERM: 'tmux-256color', TMUX: '/tmp/tmux-501/default,8123,0', TERM_PROGRAM: 'Orca', ORCA_IMAGE_PROTOCOL: 'kitty', CLAUDE_CODE_FORCE_TERMINAL_IMAGES: '1' }, 'Open full view', 'cells'],
 ] as const) test(`${name} gets the island as ${want === 'png' ? 'one picture' : 'colored cells'}`, async ($, on) => {
   const clock = mock.clock(on), urls: string[] = []
   mock.env(on, env)

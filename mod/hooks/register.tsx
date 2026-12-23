@@ -93,10 +93,12 @@ let turn = 0 // which chain of ticks is current
 let lookNow = () => {} // fetches a frame at once, after a button changes the island
 
 // Which drawing suits this place. The app and other surfaces take pictures;
-// among terminals only a few do, and tmux gets in the way.
+// among terminals only a few do, and the multiplexers get in the way.
 async function kindFor($: EngineInterface, surface: string, isFullscreen?: boolean): Promise<Kind> {
   if (surface !== 'terminal') return 'png'
-  if (await $.env.get('TMUX')) return 'cells'
+  // A multiplexer swallows the picture sequences, and a session inside one
+  // keeps the name of the terminal around it, and its variables with it.
+  if (await $.env.get('TMUX') || /^screen/.test((await $.env.get('TERM')) ?? '')) return 'cells'
   const program = await $.env.get('TERM_PROGRAM')
   // Orca's terminal draws the pictures it is sent, and names the protocol it
   // draws them with. A sender asked whether it may send one reads the name the
