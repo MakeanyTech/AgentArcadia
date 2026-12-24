@@ -54,7 +54,7 @@ test('the isometric town draws every district roof and labels each district', ()
 });
 
 test('the camera keeps tiles readable and the focus in view on big islands', () => {
-  const p = { buildings: { a: { x: 40, y: 40 }, b: { x: -40, y: -40 } } };
+  const p = { buildings: { a: { x: 90, y: 90 }, b: { x: -90, y: -90 } } };
   const cam = camera(p, 1000, 700, [0, 0]);
   assert.ok(64 * cam.s >= 1000 / 15 - 0.01);
 });

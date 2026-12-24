@@ -44,27 +44,31 @@ export function isoSpot(p, at, idx = 0) {
   return [spot[0] + d[0] + off[0], spot[1] + d[1] + off[1]];
 }
 
-// Small islands fit the view. Big ones are shown close up around `focus`.
-// `fits` says which it was.
-// `least`, when given, is the smallest scale that can still be made out: the
-// whole island is shown down to that.
-export function camera(p, W, H, focus, least = 0) {
-  // The land's own outline: it rarely fills the rectangle it was cut from.
+// What the island takes up when drawn: its own outline, as it rarely fills the
+// rectangle it was cut from, with room for the tallest roofs, the cliff and some sea.
+export function outline(p) {
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const key of landOf(p, bounds(p))) {
     const [gx, gy] = key.split(',').map(Number), [x, y] = iso(gx, gy); // the tile's top corner
     minX = Math.min(minX, x - 32); maxX = Math.max(maxX, x + 32);
     minY = Math.min(minY, y); maxY = Math.max(maxY, y + 32);
   }
-  minX -= SHORE; maxX += SHORE;
-  minY -= 120; maxY += SHORE + D; // room for tall buildings, and the cliff
-  let s = Math.min(W / (maxX - minX), H / (maxY - minY));
-  const sMin = least || W / (15 * 64), sMax = (W * 0.16) / 64;
-  s = Math.min(s, sMax);
-  const fits = s >= (least || sMin * 0.75); // a little small is better than cut off
+  minY -= 120;
+  for (const b of Object.values((p && p.buildings) || {})) minY = Math.min(minY, iso(b.x, b.y)[1] - (b.floors || 0) * FLOOR - 70);
+  return { minX: minX - SHORE, maxX: maxX + SHORE, minY, maxY: maxY + SHORE + D };
+}
+
+// The whole island, in the middle of the view. Only when it would be too small
+// to make out (`least` is the smallest scale that is not) is it shown close up
+// around `focus`. `fits` says which it was.
+const LEAST = 0.2;
+export function camera(p, W, H, focus, least = 0) {
+  const { minX, maxX, minY, maxY } = outline(p);
+  let s = Math.min(W / (maxX - minX), H / (maxY - minY), (W * 0.16) / 64);
+  const close = least || Math.max(LEAST, W / (15 * 64)), fits = s >= (least || LEAST);
   let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
   if (!fits) {
-    s = sMin;
+    s = close;
     if (focus) { const f = iso(focus[0], focus[1]); cx = f[0]; cy = f[1] - 30; }
     // Keep the island filling the view rather than showing open sea.
     const halfW = W / 2 / s, halfH = H / 2 / s;

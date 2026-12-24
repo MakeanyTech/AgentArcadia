@@ -1,7 +1,7 @@
 // The page: live data, sidebar, camera and pointer. The town itself is drawn by
 // src/gfx/iso.js, the same code that draws the desktop pane and iTerm2 images.
 import { CanvasRaster } from './canvas.js';
-import { bounds, drawIsoTown, isoSpot } from './src/gfx/iso.js';
+import { outline, drawIsoTown, isoSpot } from './src/gfx/iso.js';
 import { plazaOf } from './src/style.js';
 import { apply, COUNTS, STAGES, stagesOf } from './src/town.js';
 import { plan } from './src/replay.js';
@@ -32,11 +32,8 @@ const night = () => { const h = new Date().getHours(); return h >= 19 || h < 7; 
 
 /* ---------- town geometry ---------- */
 function fitCam(p) {
-  const b = bounds(p);
-  const pts = [iso(b.x0, b.y0), iso(b.x1, b.y0), iso(b.x1, b.y1), iso(b.x0, b.y1)];
-  const minX = Math.min(...pts.map(q => q[0])), maxX = Math.max(...pts.map(q => q[0]));
-  const minY = Math.min(...pts.map(q => q[1])) - 140, maxY = Math.max(...pts.map(q => q[1])) + 30;
-  const s = Math.min(1.6, Math.min((W - 60) / (maxX - minX), (H - 60) / (maxY - minY)));
+  const { minX, maxX, minY, maxY } = outline(p);
+  const s = Math.min(1.6, W / (maxX - minX), H / (maxY - minY));
   return { s, x: W / 2 - ((minX + maxX) / 2) * s, y: H / 2 - ((minY + maxY) / 2) * s };
 }
 

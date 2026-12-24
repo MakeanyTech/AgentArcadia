@@ -52,7 +52,9 @@ export function follow(f, p, W, H, goal, t, least = 0) {
   if (goal && !f.to) f.at = f.to = goal;
   else if (goal) {
     const c = camera(p, W, H, f.to, least), x = (goal[0] - goal[1]) * 32 * c.s + c.tx, y = (goal[0] + goal[1]) * 16 * c.s + c.ty;
-    const inside = c.fits || (x > W * EDGE && x < W * (1 - EDGE) && y > H * EDGE && y < H * (1 - EDGE));
+    // At the edge of the land its spot can be near the edge of the view for good.
+    const there = goal[0] === f.to[0] && goal[1] === f.to[1];
+    const inside = c.fits || there || (x > W * EDGE && x < W * (1 - EDGE) && y > H * EDGE && y < H * (1 - EDGE));
     if (inside) f.out = null;
     else {
       f.out ??= t;

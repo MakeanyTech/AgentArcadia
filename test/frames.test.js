@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { follow, createViewer } from '../src/frames.js';
 import { apply, emptyState } from '../src/town.js';
-import { bounds, camera } from '../src/gfx/iso.js';
+import { bounds, camera, outline } from '../src/gfx/iso.js';
 import { landOf } from '../src/style.js';
 
 const W = 480, H = 288;
@@ -13,8 +13,8 @@ function island(files) {
 }
 const onScreen = (c, [x, y]) => { const px = (x - y) * 32 * c.s + c.tx, py = (x + y) * 16 * c.s + c.ty; return px > 0 && px < W && py > 0 && py < H; };
 
-test('small islands are shown whole; big ones close up on the work', () => {
-  const small = island(6).projects.p, big = island(300).projects.p, spots = p => Object.values(p.buildings).map(b => [b.x, b.y]);
+test('islands are shown whole; only huge ones close up on the work', () => {
+  const small = island(6).projects.p, big = island(1500).projects.p, spots = p => Object.values(p.buildings).map(b => [b.x, b.y]);
   const a = camera(small, W, H, [0, 0]), b = camera(big, W, H, [0, 0]);
   assert.deepEqual([a.fits, b.fits], [true, false]);
   assert.deepEqual(a, camera(small, W, H, [9, 9]));
@@ -23,7 +23,7 @@ test('small islands are shown whole; big ones close up on the work', () => {
 });
 
 test('the view ignores short trips, then glides to where the agent stays', () => {
-  const p = island(300).projects.p, bs = Object.values(p.buildings);
+  const p = island(1500).projects.p, bs = Object.values(p.buildings);
   const by = f => bs.reduce((a, b) => (f(b) > f(a) ? b : a));
   const left = by(b => b.y - b.x), right = by(b => b.x - b.y), A = [left.x, left.y], B = [right.x, right.y];
   let f = null, t = 0;
@@ -43,7 +43,7 @@ test('the view ignores short trips, then glides to where the agent stays', () =>
 });
 
 test('two busy agents far apart do not swing the view back and forth', () => {
-  const p = island(300).projects.p, bs = Object.values(p.buildings).sort((a, b) => a.x - a.y - b.x + b.y);
+  const p = island(1500).projects.p, bs = Object.values(p.buildings).sort((a, b) => a.x - a.y - b.x + b.y);
   const A = [bs[0].x, bs[0].y], B = [bs.at(-1).x, bs.at(-1).y];
   let f = null, moves = 0;
   for (let i = 0; i < 80; i++) { const was = f && f.to; f = follow(f, p, W, H, i % 4 < 2 ? A : B, i * 0.25); if (was && was !== f.to) moves++; }
@@ -98,6 +98,18 @@ test('an island is drawn once for everyone, and again when something changes', (
   assert.ok(c.png);
   const words = v.frame({ ...size, pic: false });
   assert.deepEqual([words.id, words.png, words.stats.buildings], [undefined, undefined, 13]);
+});
+
+test('an island that grows stays whole, with every roof in view, in any pane', () => {
+  for (const files of [1, 65, 120, 250]) for (const [w, h] of [[1060, 640], [600, 400], [420, 600]]) {
+    const p = island(files).projects.p, c = camera(p, w, h, [9, 9]), o = outline(p);
+    assert.equal(c.fits, true, `${files} files in ${w}x${h}`);
+    for (const [lo, hi, t, size] of [[o.minX, o.maxX, c.tx, w], [o.minY, o.maxY, c.ty, h]]) {
+      const before = lo * c.s + t, after = size - (hi * c.s + t);
+      assert.ok(before > -1 && Math.abs(before - after) < 1, `${files} files in ${w}x${h}: ${before} and ${after}`);
+    }
+    for (const b of Object.values(p.buildings)) assert.ok(((b.x + b.y) * 16 - b.floors * 22) * c.s + c.ty > 0);
+  }
 });
 
 test('the view is centered on the land, and never cuts one side while showing sea on the other', () => {

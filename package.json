@@ -1,6 +1,6 @@
 {
   "name": "agent-arcadia",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "A beautiful island, grown from your coding agents' work.",
   "type": "module",
   "bin": {
