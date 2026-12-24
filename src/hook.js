@@ -1,4 +1,4 @@
-// Runs once per Claude Code hook event. It must be fast, print nothing
+// Runs once per hook event, from Claude Code or an agent in src/agents/. It must be fast, print nothing
 // (stdout from some hooks is added to Claude's context) and always exit 0.
 import http from 'node:http';
 import { spawn } from 'node:child_process';
@@ -32,24 +32,34 @@ function post(body, timeoutMs = 400) {
   });
 }
 
-export async function runHook() {
+export async function runHook(agent) {
   try {
     const text = await readStdin();
     if (!text.trim()) return;
-    const raw = JSON.parse(text);
-    raw.ts = Date.now();
-    if (raw.hook_event_name === 'SessionStart') noteNode();
-    if (/^PostToolUse/.test(raw.hook_event_name) && toolKind(raw.tool_name) === 'run') {
-      const { commandChanges } = await import('./changes.js');
-      raw.town_changed = await commandChanges(raw).catch(() => []);
-    }
-    const body = JSON.stringify(raw);
-    if (!(await post(body))) { const e = slim(raw); if (e) appendInbox(e); }
-    else if (raw.hook_event_name === 'SessionStart') {
-      const { runningIsOlder } = await import('./version.js');
-      if (await runningIsOlder()) spawn(process.execPath, [CLI, 'start', '--background'], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
-    }
+    const input = JSON.parse(text);
+    // A plugin may send several at once, noting itself when each happened.
+    const list = agent && Array.isArray(input) ? input : [Object.assign(input, { ts: Date.now() })];
+    if (list.some(raw => raw.hook_event_name === 'SessionStart')) noteNode();
+    // Grok also runs the hooks in Claude Code's settings, with payloads of its own.
+    if (!agent && typeof input.hookEventName === 'string') agent = 'grok';
+    if (!agent) return await send(input);
+    const { agentOf } = await import('./agents/index.js');
+    const from = agentOf(agent);
+    if (from) for (const raw of list) for (const e of await from.translate(raw)) await send(e);
   } catch {
     // Never let the town get in the agent's way.
+  }
+}
+
+async function send(raw) {
+  if (/^PostToolUse/.test(raw.hook_event_name) && toolKind(raw.tool_name) === 'run') {
+    const { commandChanges } = await import('./changes.js');
+    raw.town_changed = await commandChanges(raw).catch(() => []);
+  }
+  const body = JSON.stringify(raw);
+  if (!(await post(body))) { const e = slim(raw); if (e) appendInbox(e); }
+  else if (raw.hook_event_name === 'SessionStart') {
+    const { runningIsOlder } = await import('./version.js');
+    if (await runningIsOlder()) spawn(process.execPath, [CLI, 'start', '--background'], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
   }
 }

@@ -85,7 +85,7 @@ export async function changedFiles(root, since) {
     if (!wanted(file)) continue;
     try {
       const st = fs.lstatSync(path.join(root, file));
-      if (st.isFile() && st.mtimeMs >= since) out.push({ file, at: Math.round(st.mtimeMs), diff: committed, committed: committed > 0, size: st.size });
+      if (st.isFile() && st.mtimeMs >= since) out.push({ file, at: Math.floor(st.mtimeMs), diff: committed, committed: committed > 0, size: st.size });
     } catch {} // deleted
   }
   if (!out.length || out.length > BULK) return [];

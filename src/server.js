@@ -3,12 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalize } from './normalize.js';
-import { apply, creditPast, emptyState, ensureSeeds } from './town.js';
+import { apply, creditPast, emptyState, ensureSeeds, rest } from './town.js';
 import { newSeed } from './style.js';
 import { loadState, saveState, appendEvent, drainInbox, dropErrors, pastEvents } from './store.js';
 import { createViewer } from './frames.js';
 import { createSeen } from './seen.js';
 import { createAway } from './away.js';
+import { createInterrupts } from './interrupts.js';
 import { files } from './paths.js';
 import { VERSION } from './version.js';
 
@@ -26,7 +27,7 @@ export function createTown({ persist = true, onQuit = null } = {}) {
   if (persist && creditPast(state, pastEvents)) saveState(state);
   const clients = new Set();
   let saveTimer = null;
-  const isRepeat = createSeen();
+  const isRepeat = createSeen(), interrupts = createInterrupts();
   // Before anything notes a place in the history, which this moves.
   if (persist && dropErrors()) fs.rmSync(files.seen(), { force: true });
   const away = createAway({ persist });
@@ -41,16 +42,26 @@ export function createTown({ persist = true, onQuit = null } = {}) {
   function ingest(raw, waited = false) {
     const e = waited && raw && raw.town_event ? raw.town_event : normalize(raw);
     if (!e) return null;
+    interrupts.note(raw);
     if (isRepeat(raw)) return e;
     state = apply(state, e);
     away.add(e, persist ? appendEvent(e) : 0);
-    if (e.ev === 'UserPromptSubmit') away.mark('prompt', state, e.project, e.ts);
+    if (e.ev === 'UserPromptSubmit' && !e.auto) away.mark('prompt', state, e.project, e.ts);
+    tell(e);
+    return e;
+  }
+
+  function tell(e) {
     scheduleSave();
     for (const v of [viewer, blockViewer]) if (v) v.feed(state, e);
     const msg = `event: town\ndata: ${JSON.stringify({ event: e, state })}\n\n`;
     for (const res of clients) res.write(msg);
-    return e;
   }
+  const resting = setInterval(() => {
+    for (const raw of interrupts.find(state)) ingest(raw);
+    if (rest(state)) tell(null);
+  }, 3000);
+  resting.unref();
 
   if (persist) for (const raw of drainInbox()) ingest(raw, true);
 
@@ -119,6 +130,7 @@ export function createTown({ persist = true, onQuit = null } = {}) {
   });
 
   const close = () => new Promise(r => {
+    clearInterval(resting);
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; if (persist) saveState(state); }
     away.close();
     for (const c of clients) c.end();

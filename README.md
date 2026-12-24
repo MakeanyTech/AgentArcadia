@@ -4,7 +4,7 @@ A beautiful island, grown from your coding agents' work.
 
 ![A demo town at work: two new buildings go up, a failed test sets one on fire, then the tests pass, the windows light up and fireworks go off](docs/town.gif)
 
-While Claude Code works, a small worker walks around your town:
+While Claude Code, or [another coding agent](#with-other-agents), works, a small worker walks around your town:
 
 | The agent… | In town |
 |---|---|
@@ -60,6 +60,65 @@ agent-arcadia install --pane
 
 Having both is fine: each event counts once. After an update, a newer copy takes over from an older town that is still running, and your islands stay as they are.
 
+### With Codex
+
+Install the npm package as above, then:
+
+```bash
+agent-arcadia install --agent codex
+```
+
+This adds hooks to `~/.codex/hooks.json` (or `$CODEX_HOME`), with the same backup. Codex skips new hooks until you approve them: start `codex` in a terminal, type `/hooks` and trust Agent Arcadia's. In the ChatGPT desktop app, do it in **Settings**, **Hooks**, **User config**; the terminal and the app share the hooks and the approval. Then run `agent-arcadia start --open`, or `agent-arcadia tui`, to see the town. Claude Code and Codex share it, so both can work on the same island.
+
+It needs a Codex with background hooks; it was tested with 0.174, in the terminal and in the desktop app. Approvals that Codex reviews by itself don't make the worker wave. The pane and the status line are for Claude Code only. With `codex exec`, a command that ends in the last moment before Codex exits can be missed.
+
+### With OpenCode
+
+Install the npm package as above, then:
+
+```bash
+agent-arcadia install --agent opencode
+```
+
+This adds one small plugin, `~/.config/opencode/plugins/agent-arcadia.js` (or under `$XDG_CONFIG_HOME`). Restart OpenCode if it is open, then see the town as with Codex. It works with OpenCode 2, and with 1.18.29 or newer; it was tested with 2.6.7 and 1.19.6. Work done by subagents counts as their parent's.
+
+OpenCode 1 fetches its own plugin package from npm the first time it runs, and waits for that when you have any plugin, so on a slow connection its first start can take a minute.
+
+### With other agents
+
+Install the npm package as above, then name the agent, and restart it if it is open:
+
+```bash
+agent-arcadia install --agent gemini
+```
+
+| Agent | Name | Where it is added | Tested with |
+| --- | --- | --- | --- |
+| GitHub Copilot CLI | `copilot` | `~/.copilot/hooks/agent-arcadia.json` | 1.0.129 |
+| Gemini CLI | `gemini` | `~/.gemini/settings.json` | 0.74.1 |
+| Qwen Code | `qwen` | `~/.qwen/settings.json` | 0.31.0 |
+| Kimi Code | `kimi` | `~/.kimi-code/config.toml` | 2.11.0 |
+| Pi | `pi` | `~/.pi/agent/extensions/agent-arcadia.js` | 1.11.0 |
+| Cline (terminal) | `cline` | `~/.cline/plugins/agent-arcadia.js` | 3.0.77 |
+| Kilo | `kilo` | `~/.config/kilo/plugins/agent-arcadia.js` | 7.11.3 |
+| Crush | `crush` | `~/.config/crush/crush.json` | 1.1.0 |
+| Goose | `goose` | `~/.agents/plugins/agent-arcadia/` | 1.64.0 |
+| Grok Build | `grok` | `~/.grok/hooks/agent-arcadia.json` | 1.0.116 |
+| Droid | `droid` | `~/.factory/settings.json` | 1.41.0 |
+| Amp | `amp` | `~/.config/amp/plugins/agent-arcadia.js` | not yet |
+| Antigravity | `antigravity` | `~/.gemini/config/hooks.json` | not yet |
+
+Amp and Antigravity do nothing without an account of theirs, so those two are written from their published source or documentation, and have not been run against the real program. If one of them leaves the town empty, please open an issue.
+
+Files that held settings of yours are backed up first. A settings file with comments in it is left alone, as they would be lost. All agents share one town. What some of them don't tell:
+
+- **When it waits for you:** Goose, Cline, Amp and Antigravity don't say, so their workers just stand at their work. Pi never asks.
+- **When you stop it:** Copilot, Gemini, Goose and Droid don't say, so the worker seems busy until your next prompt, or for 10 minutes (30 during a command).
+- **A command that fails:** Droid says nothing. Its session file does, so the fire starts at its next step.
+- **Your prompt:** Crush doesn't pass it on, so its tasks have no name.
+
+[Aider](https://aider.chat) can't be added: it only has a notification for when it is done.
+
 ## Update
 
 The plugin (then restart the Claude desktop app, or start a new session):
@@ -91,7 +150,7 @@ Agent Arcadia was called Agent Town before 0.2.0. Your islands carry over, and s
 - **In the terminal:** `agent-arcadia tui`, which suits a split pane or a spare tab.
 - **In Claude Code's status line:** `agent-arcadia install --statusline` adds a line like `🏝 my-app · 14 buildings · at the forge · 🔥 1`. If you already have a status line, it is left alone.
 
-To see a town grow without doing any work, play the sample session with `agent-arcadia demo` while the town is running. `agent-arcadia status` shows whether the town is running and whether the npm hooks are installed. If the town isn't running, events are queued and picked up the next time it starts.
+To see a town grow without doing any work, play the sample session with `agent-arcadia demo` while the town is running. `agent-arcadia status` shows whether the town is running, and for which agents it is installed. If the town isn't running, events are queued and picked up the next time it starts.
 
 In the terminal view, ←/→ switch islands, `b` toggles the bell and `q` quits. iTerm2 and WezTerm show the same picture as the browser; other terminals, and tmux, get a pixel-block version (force either with `--images` or `--blocks`). The bell rings when an agent needs you, and the window title shows how many are waiting.
 
@@ -109,12 +168,19 @@ The npm package:
 agent-arcadia uninstall && npm uninstall -g agent-arcadia
 ```
 
+This removes it from every other agent too. To remove it from only one, use `agent-arcadia uninstall --agent codex`, or another name.
+
 Your islands stay in `~/.agent-arcadia/` until you delete that folder (`~/.agent-town/` if you started before 0.2.0).
 
 ## Privacy and safety
 
 - The server listens only on `127.0.0.1`. Nothing is sent anywhere else.
 - The town stores only what it draws: the project folder name, file paths relative to the project, a random number that decides how your town looks, the tool name, how many lines changed, whether a command looked like a test, the first 120 characters of your prompt, and timestamps. It does not store file contents, commands, command output or error messages, also not while events wait for the town to start. After a command, the hook asks git which files changed while it ran and by how many lines (it counts the lines itself in files git doesn't track). Only names, times and counts are passed on.
+- Codex doesn't tell hooks whether a command worked, so for Codex the hook also looks up the command's exit code and duration in Codex's own session file. Nothing else from that file is used. If they aren't there, the town shows neither a fire nor a pass.
+- Claude Code doesn't tell hooks when you stop it. While a worker seems busy, the town looks at the end of Claude Code's own session file for that, and takes only the time.
+- For Droid, the hook looks in Droid's session file for commands that failed, and takes their exit codes and durations.
+- In OpenCode, the plugin takes only names, counts, exit codes and your prompt from what it sees, plus the command, which the hook uses to tell a test and drops. It never changes or holds up what OpenCode does.
+- The other agents pass their hooks more than the town needs, such as whole files and command output. The hook takes the same few facts from that and drops the rest. Between the start and end of a command it keeps the time it started, in a file whose name is a hash.
 - The hook prints nothing and always exits 0, so it can't block or change what the agent does. Tool events run asynchronously. The end-of-turn events (Stop, SessionEnd) run in the foreground, take at most about 400 ms, and are skipped if the town isn't running.
 - Data lives in `~/.agent-arcadia/` (override with `AGENT_ARCADIA_HOME`). The port is 4917 (override with `AGENT_ARCADIA_PORT`).
 
@@ -125,6 +191,7 @@ bin/agent-arcadia.js   CLI: start, install, uninstall, demo, status, hook
 src/normalize.js    hook payload → small town event (drops contents and output)
 src/town.js         pure reducer: events → town (placement, fires, lights, sessions)
 src/changes.js      which files a shell command changed
+src/agents/         other agents: where their hooks or plugin go, and their events → Claude Code's shape
 src/style.js        what varies between towns: everything random comes from the island's seed
 src/server.js       local HTTP + server-sent events, serves web/
 src/store.js        state.json, events.jsonl, offline inbox

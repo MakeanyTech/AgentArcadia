@@ -11,6 +11,16 @@ const SELF = fs.realpathSync(fileURLToPath(import.meta.url));
 const [cmd = 'help', ...args] = process.argv.slice(2);
 const flag = name => { const i = args.indexOf(name); return i >= 0 ? (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true) : undefined; };
 
+// The agent asked for with --agent, or null for Claude Code.
+async function namedAgent() {
+  const name = flag('--agent');
+  if (name === undefined || name === 'claude') return null;
+  const { AGENTS, agentOf } = await import('../src/agents/index.js');
+  const a = agentOf(name);
+  if (!a) { console.error(`Unknown agent. Choose one of: claude, ${Object.keys(AGENTS).join(', ')}`); process.exit(1); }
+  return { name, ...a };
+}
+
 const HELP = `agent-arcadia: a beautiful island, grown from your coding agents' work
 
 Usage:
@@ -23,8 +33,13 @@ Usage:
   agent-arcadia install [--settings <file>]
                                   Add the town's hooks to Claude Code
                                   (default: ~/.claude/settings.json)
-  agent-arcadia uninstall [--settings <file>]
-                                  Remove the town's hooks
+  agent-arcadia install --agent <name>
+                                  Add the town to another agent instead: codex,
+                                  opencode, copilot, gemini, qwen, kimi, pi, cline,
+                                  kilo, crush, goose, grok, droid, amp, antigravity
+  agent-arcadia uninstall [--settings <file>] [--agent <name>]
+                                  Remove the town's hooks, from every agent
+                                  unless you name one
   agent-arcadia tui                  Show the town in this terminal
                                   (starts the town too, if it isn't running)
                                   iTerm2 and WezTerm get a full-resolution image;
@@ -34,7 +49,7 @@ Usage:
   agent-arcadia install --statusline Also show the town in Claude Code's status line
   agent-arcadia demo [--speed <n>]   Play a scripted session into the running town
   agent-arcadia status               Show whether the town and hooks are set up
-  agent-arcadia hook                 Used by Claude Code; reads one event on stdin
+  agent-arcadia hook                 Used by your agents; reads one event on stdin
   agent-arcadia statusline           Used by Claude Code; prints one status line
 
 Data lives in ${homeDir()} and never leaves this machine.`;
@@ -42,7 +57,7 @@ Data lives in ${homeDir()} and never leaves this machine.`;
 switch (cmd) {
   case 'hook': {
     const { runHook } = await import('../src/hook.js');
-    await runHook();
+    await runHook(flag('--agent'));
     process.exit(0);
   }
   case 'statusline': {
@@ -91,13 +106,26 @@ switch (cmd) {
     break;
   }
   case 'install': {
-    const { install, installPane, installStatusLine, hookCommand, defaultSettingsPath } = await import('../src/install.js');
-    const file = typeof flag('--settings') === 'string' ? path.resolve(flag('--settings')) : defaultSettingsPath();
+    const { install, installAgent, agentInstalled, installPane, installStatusLine, hookCommand, defaultSettingsPath } = await import('../src/install.js');
+    const other = await namedAgent();
+    const file = typeof flag('--settings') === 'string' ? path.resolve(flag('--settings')) : other ? other.file() : defaultSettingsPath();
     if (/[\\/]_npx[\\/]/.test(SELF)) {
-      console.error('npx runs from a temporary folder, so Claude Code would lose the town later. Install it first:\n  npm install -g agent-arcadia\n  agent-arcadia install --pane');
+      console.error('npx runs from a temporary folder, so your agent would lose the town later. Install it first:\n  npm install -g agent-arcadia\n  agent-arcadia install --pane');
       process.exit(1);
     }
+    if (other && (flag('--pane') || flag('--statusline'))) { console.error('--pane and --statusline are for Claude Code only.'); process.exit(1); }
     noteNode();
+    if (other) {
+      let r;
+      try { r = installAgent(other, other.name, { file, node: process.execPath, script: SELF }); }
+      catch (err) { console.error(`Left ${file} alone: ${err instanceof SyntaxError ? 'it is not plain JSON (comments, perhaps)' : err.message}.`); process.exit(1); }
+      if (r.conflict) { console.error(other.toml ? `Left ${file} alone: its hooks are written as one list, which cannot be added to safely.` : `Left ${file} alone: it is not Agent Arcadia's.`); process.exit(1); }
+      console.log(`Added Agent Arcadia to ${other.label}: ${file}`);
+      if (r.backup) console.log(`Backup of the previous file: ${r.backup}`);
+      if (other.hidden && fs.existsSync(other.hidden())) console.log(`Note: events that are also set up in ${other.hidden()} will not reach the town. ${other.label} uses only that file for them.`);
+      console.log(`${other.next}\nNew sessions will report to the town. Run \`agent-arcadia start\` to see it.`);
+      break;
+    }
     const r = install({ file, command: hookCommand(process.execPath, SELF) });
     console.log(`Added Agent Arcadia hooks for ${r.events} events to ${r.file}`);
     if (r.backup) console.log(`Backup of the previous file: ${r.backup}`);
@@ -111,16 +139,33 @@ switch (cmd) {
       else console.log('Added the town to the Claude Code status line.');
     }
     console.log('New Claude Code sessions will report to the town. Run `agent-arcadia start` to see it.');
+    const { AGENTS } = await import('../src/agents/index.js');
+    for (const [name, a] of Object.entries(AGENTS)) if (fs.existsSync(a.dir()) && !agentInstalled(a)) console.log(`You also have ${a.label}. To add it: agent-arcadia install --agent ${name}`);
     break;
   }
   case 'uninstall': {
-    const { uninstall, uninstallPane, uninstallStatusLine, defaultSettingsPath } = await import('../src/install.js');
-    const file = typeof flag('--settings') === 'string' ? path.resolve(flag('--settings')) : defaultSettingsPath();
+    const { uninstall, uninstallAgent, uninstallPane, uninstallStatusLine, defaultSettingsPath } = await import('../src/install.js');
+    const other = await namedAgent(), chosen = typeof flag('--settings') === 'string';
+    const file = chosen ? path.resolve(flag('--settings')) : other ? other.file() : defaultSettingsPath();
+    const tell = (a, r) => console.log(`Removed Agent Arcadia from ${a.label}: ${r.file}${r.backup ? `\nBackup of the previous file: ${r.backup}` : ''}`);
+    if (other) {
+      let gone;
+      try { gone = uninstallAgent(other, file); } catch (err) { console.error(`Left ${file} alone: ${err.message}`); process.exit(1); }
+      if (gone.removed) tell(other, gone); else console.log(`Agent Arcadia is not set up in ${file}`);
+      break;
+    }
     const r = uninstall({ file });
     console.log(r.removed ? `Removed Agent Arcadia hooks from ${r.file}` : `No Agent Arcadia hooks found in ${r.file}`);
     if (uninstallPane({ file }).changed) console.log('Removed the Agent Arcadia pane.');
     if (uninstallStatusLine({ file }).removed) console.log('Removed the Agent Arcadia status line.');
     if (r.backup) console.log(`Backup of the previous file: ${r.backup}`);
+    if (chosen) break;
+    // Hooks left behind would call a program that may be gone next.
+    const { AGENTS } = await import('../src/agents/index.js');
+    for (const a of Object.values(AGENTS)) {
+      try { const more = uninstallAgent(a); if (more.removed) tell(a, more); }
+      catch (err) { console.error(`Could not look in ${a.file()}: ${err.message}`); }
+    }
     break;
   }
   case 'demo': {
@@ -133,10 +178,12 @@ switch (cmd) {
     break;
   }
   case 'status': {
-    const { installed } = await import('../src/install.js');
-    const evs = installed();
+    const { installed, agentInstalled, pluginVersion } = await import('../src/install.js');
+    const evs = installed(), plugin = pluginVersion();
     console.log(`Town: ${(await ping()) ? `running at ${url()}` : 'not running'}`);
-    console.log(`Hooks: ${evs.length ? `installed for ${evs.length} events` : 'not installed'}`);
+    console.log(`Claude Code: ${[...(plugin ? [`plugin ${plugin}`] : []), ...(evs.length ? [`hooks for ${evs.length} events`] : [])].join(' and ') || 'not installed'}`);
+    const { AGENTS } = await import('../src/agents/index.js');
+    for (const a of Object.values(AGENTS)) if (agentInstalled(a)) console.log(`${a.label}: installed`);
     console.log(`Data: ${homeDir()}`);
     break;
   }

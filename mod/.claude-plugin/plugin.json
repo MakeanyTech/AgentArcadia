@@ -1,1 +1,1 @@
-{ "name": "agent-arcadia", "version": "0.2.0", "description": "Your agents' work drawn as a living island town, in a pane beside the chat", "types": "./types/index.d.ts" }
+{ "name": "agent-arcadia", "version": "0.2.1", "description": "Your agents' work drawn as a living island town, in a pane beside the chat", "types": "./types/index.d.ts" }

@@ -69,7 +69,7 @@ function panelLines(model, width, now) {
 }
 
 export function emptyMessage(g, col0, row0, tw, th) {
-  const msg = ['Your town is waiting.', 'Start a Claude Code session,', 'or run: agent-arcadia demo'];
+  const msg = ['Your town is waiting.', 'Start an agent session,', 'or run: agent-arcadia demo'];
   const w = Math.max(...msg.map(m => m.length)) + 4, cx = col0 + Math.max(0, Math.floor((tw - w) / 2)), cy = row0 + Math.max(0, Math.floor(th / 2) - 2);
   g.fill(cx, cy, w, msg.length + 2, rgb('#ffffff'));
   msg.forEach((m, i) => g.text(cx + 2, cy + 1 + i, m, { fg: rgb('#13191f'), bg: rgb('#ffffff'), bold: i === 0 ? 1 : 0 }));

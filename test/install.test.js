@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { install, uninstall, installed, hookCommand, EVENTS } from '../src/install.js';
+import { install, uninstall, installed, hookCommand, pluginVersion, EVENTS } from '../src/install.js';
 
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'agent-arcadia-')), 'settings.json');
 const cmd = hookCommand('/usr/local/bin/node', '/opt/agent-arcadia/bin/agent-arcadia.js');
@@ -90,4 +90,18 @@ test('the pane is added once, keeps other mods, replaces an old copy, and is rem
   installPane({ file: fresh, dir: mod });
   uninstallPane({ file: fresh });
   assert.deepEqual(read(fresh), {});
+});
+
+test('the plugin is found where Claude Code keeps its list, unless it is turned off', () => {
+  const dir = path.dirname(tmp()), was = process.env.CLAUDE_CONFIG_DIR, id = 'agent-arcadia@agent-arcadia';
+  const put = (f, o) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), JSON.stringify(o)); };
+  process.env.CLAUDE_CONFIG_DIR = dir;
+  try {
+    assert.equal(pluginVersion(), null);
+    put('plugins/installed_plugins.json', { plugins: { [id]: [{ version: '1.2.3' }] } });
+    put('settings.json', { enabledPlugins: { [id]: true } });
+    assert.equal(pluginVersion(), '1.2.3');
+    put('settings.json', { enabledPlugins: { [id]: false } });
+    assert.equal(pluginVersion(), null);
+  } finally { if (was === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = was; }
 });

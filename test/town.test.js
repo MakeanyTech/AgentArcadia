@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { apply, emptyState, districtOf, floorsFor, isRoad } from '../src/town.js';
+import { apply, emptyState, districtOf, floorsFor, isRoad, rest, QUIET_MS } from '../src/town.js';
 
 let clock = 1_000_000;
 const ev = (ev, extra = {}) => ({ ts: (clock += 1000), ev, sid: 's1', project: 'shop', ...extra });
@@ -111,4 +111,41 @@ test('SessionEnd removes the worker and stale sessions are cleaned up', () => {
 test('the feed keeps only the latest entries', () => {
   const s = play(...Array.from({ length: 100 }, (_, i) => write(`f${i}.ts`)));
   assert.equal(s.feed.length, 60);
+});
+
+test('an answered question stops the waving, also when only the result is heard of', () => {
+  const ask = ev('Notification', { ntype: 'permission_prompt' });
+  let s = play(ev('UserPromptSubmit', { prompt: 'go' }), ev('PreToolUse', { tool: 'Bash', kind: 'run', test: true }), ask);
+  assert.equal(apply(structuredClone(s), write('a.ts')).sessions.s1.status, 'needs-you', 'another tool ending is not an answer');
+  assert.equal(apply(structuredClone(s), run(true)).sessions.s1.status, 'working');
+  assert.equal(apply(s, run(false)).sessions.s1.status, 'working');
+});
+
+test('an agent that goes on by itself keeps its task', () => {
+  const s = play(ev('UserPromptSubmit', { prompt: 'fix it' }), write('a.ts'), ev('Stop'), ev('UserPromptSubmit', { auto: true }));
+  assert.deepEqual([s.sessions.s1.status, s.sessions.s1.task, s.sessions.s1.touched], ['working', 'fix it', ['a.ts']]);
+  assert.equal(s.feed.filter(f => f.kind === 'task').length, 1);
+});
+
+test('a notice of being idle sends a worker home, but not one that was just done', () => {
+  const idle = () => ev('Notification', { ntype: 'idle_prompt' });
+  let s = play(ev('PreToolUse', { tool: 'Bash', kind: 'run' }), idle());
+  assert.deepEqual([s.sessions.s1.status, s.sessions.s1.at], ['idle', { type: 'home' }]);
+  s = apply(apply(s, ev('Stop')), idle());
+  assert.equal(s.sessions.s1.status, 'done');
+  clock += 60_000;
+  assert.equal(apply(s, idle()).sessions.s1.status, 'idle');
+});
+
+test('a worker nobody hears from goes home, later when a command may still be running', () => {
+  const s = play(ev('UserPromptSubmit', { prompt: 'think' })), last = s.sessions.s1.last;
+  assert.equal(rest(s, last + QUIET_MS.thinking - 1), false);
+  assert.equal(rest(s, last + QUIET_MS.thinking), true);
+  assert.deepEqual([s.sessions.s1.status, s.sessions.s1.at], ['idle', { type: 'home' }]);
+  apply(s, ev('PreToolUse', { tool: 'Bash', kind: 'run' }));
+  const at = s.sessions.s1.last;
+  assert.equal(rest(s, at + QUIET_MS.thinking), false);
+  assert.equal(rest(s, at + QUIET_MS.tool), true);
+  apply(s, ev('Notification', { ntype: 'permission_prompt' }));
+  assert.equal(rest(s, clock + 5 * QUIET_MS.tool), false, 'it still waits for you');
 });

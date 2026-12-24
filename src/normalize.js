@@ -1,4 +1,5 @@
-// Turns a raw Claude Code hook payload into a small town event.
+// Turns a raw Claude Code hook payload into a small town event. Other agents'
+// payloads are put in this shape first (see agents/).
 // Everything stays on this machine; this only trims what the town needs.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +16,8 @@ export function toolKind(name) {
   if (WRITE.has(name)) return 'write';
   if (RUN.has(name)) return 'run';
   if (DELEGATE.has(name)) return 'delegate';
+  // The Claude desktop app keeps its own task list and the like with these: no work.
+  if (typeof name === 'string' && name.startsWith('mcp__ccd_')) return 'other';
   if (typeof name === 'string' && name.startsWith('mcp__')) return 'read';
   return 'other';
 }
@@ -54,6 +57,21 @@ export function mainRepo(root) {
 export const projectName = dir => path.basename(mainRepo(findRoot(dir))) || 'home';
 
 const clip = (s, n) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+
+// Claude Code also sends messages of its own as prompts: a helper finished, a
+// reminder, word from another agent. They come wrapped in tags like these.
+const INNER = /^\s*<(system-reminder|task-notification|agent-message|cross-session-message|relay|wake|[a-z]+(?:-[a-z]+)*-event)(?=[\s>])[^>]*>/;
+
+// What the person wrote in a prompt, or null when all of it is such a message.
+export function ownWords(prompt) {
+  let rest = prompt;
+  for (let m; (m = INNER.exec(rest));) {
+    const close = `</${m[1]}>`, end = rest.indexOf(close, m[0].length);
+    if (end < 0) return null;
+    rest = rest.slice(end + close.length);
+  }
+  return rest.trim() ? rest : null;
+}
 
 // Files the hook saw a command change (see changes.js), checked.
 const changed = list => (Array.isArray(list) ? list : [])
@@ -118,17 +136,22 @@ export function normalize(raw, { now = Date.now(), rootOf = findRoot, repoOf = m
       let rel = path.relative(base, full);
       if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) rel = path.join('(outside)', path.basename(file));
       e.file = rel.split(path.sep).join('/');
-      const lines = e.ev === 'PostToolUse' ? linesChanged(input, raw.tool_response) : undefined;
+      const counted = Number.isInteger(raw.town_lines) && raw.town_lines >= 0 ? raw.town_lines : undefined;
+      const lines = e.ev === 'PostToolUse' ? counted ?? linesChanged(input, raw.tool_response) : undefined;
       if (lines !== undefined) e.lines = lines;
     }
     if (e.kind === 'run') {
       e.test = isTestCommand(input.command);
+      if (raw.town_unsure === true) e.unsure = true; // it ended, but not known how
       const files = changed(raw.town_changed);
       if (files.length) e.files = files;
     }
     if (raw.tool_response && raw.tool_response.type === 'create') e.created = true;
   }
-  if (raw.prompt) e.prompt = clip(raw.prompt, 120);
+  if (typeof raw.prompt === 'string' && raw.prompt) {
+    const words = ownWords(raw.prompt);
+    if (words) e.prompt = clip(words, 120); else e.auto = true;
+  }
   if (raw.notification_type) e.ntype = String(raw.notification_type);
   return e;
 }

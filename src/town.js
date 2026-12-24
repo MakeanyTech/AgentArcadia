@@ -215,6 +215,10 @@ function buildAll(state, p, s, files, ts) {
   else for (const text of news) feed(state, ts, p.name, text, 'build');
 }
 
+// What it asked you about has been done, so you must have answered. Another tool
+// that was running next to it says nothing.
+function answered(s, e) { if (s.status === 'needs-you' && s.doing === e.kind) s.status = 'working'; }
+
 export function apply(state, e) {
   if (!e || !e.ev) return state;
   const ts = e.ts || Date.now();
@@ -224,8 +228,10 @@ export function apply(state, e) {
   const p = project(state, e.project, ts);
   p.updated = ts;
   const s = (state.sessions[e.sid] ||= { sid: e.sid, project: e.project, status: 'idle', task: '', at: { type: 'home' }, touched: [], fires: [], started: ts, last: ts });
+  const since = ts - s.last;
   s.last = ts;
   s.project = e.project;
+  s.busy = e.ev === 'PreToolUse' && e.kind !== undefined;
   // Before the result, so a command that edits and then tests lights or burns what it edited.
   if (e.files) buildAll(state, p, s, e.files, ts);
   const grew = tally(p, s, e, ts);
@@ -236,6 +242,8 @@ export function apply(state, e) {
       break;
     case 'UserPromptSubmit':
       s.status = 'working';
+      // The agent went on by itself: still the same task.
+      if (e.auto) { s.runStart = ts; break; }
       s.task = e.prompt || '';
       s.touched = [];
       s.runStart = ts;
@@ -243,6 +251,7 @@ export function apply(state, e) {
       break;
     case 'PreToolUse':
       s.status = 'working';
+      s.doing = e.kind;
       if (e.kind === 'read') s.at = { type: 'library' };
       else if (e.kind === 'run') s.at = { type: 'forge' };
       else if (e.kind === 'delegate') s.at = { type: 'home' };
@@ -252,13 +261,14 @@ export function apply(state, e) {
       }
       break;
     case 'PostToolUse':
+      answered(s, e);
       if (e.kind === 'write' && e.file) {
         const text = build(p, s, e.file, ts, e.lines);
         const b = p.buildings[e.file];
         b.diff = (b.diff || 0) + (e.lines || 0);
         if (text) feed(state, ts, e.project, text, 'build');
       }
-      if (e.kind === 'run') {
+      if (e.kind === 'run' && !e.unsure) {
         const hadFire = s.fires.length > 0;
         for (const f of s.fires) if (f === '(forge)') p.forgeFire = false; else if (p.buildings[f]) p.buildings[f].fire = false;
         s.fires = [];
@@ -271,6 +281,7 @@ export function apply(state, e) {
       }
       break;
     case 'PostToolUseFailure':
+      answered(s, e);
       if (e.kind === 'run') {
         const target = [...s.touched].reverse().find(f => p.buildings[f]) || '(forge)';
         if (target === '(forge)') p.forgeFire = true; else { p.buildings[target].fire = true; p.buildings[target].lit = false; }
@@ -283,7 +294,11 @@ export function apply(state, e) {
       if (e.ntype === 'permission_prompt' || e.ntype === 'elicitation_dialog') {
         s.status = 'needs-you';
         feed(state, ts, e.project, 'Your agent needs you', 'ask');
-      } else if (e.ntype === 'idle_prompt' && s.status !== 'needs-you') s.status = 'idle';
+      } else if (e.ntype === 'idle_prompt' && s.status !== 'needs-you' && !(s.status === 'done' && since < 30_000)) {
+        // Unless it is said right after "done", as some do.
+        s.status = 'idle';
+        s.at = { type: 'home' };
+      }
       break;
     case 'Stop':
       if (s.status !== 'done') {
@@ -294,6 +309,10 @@ export function apply(state, e) {
       s.status = 'done';
       s.at = { type: 'home' };
       break;
+    case 'Interrupt': // you stopped it, so there is nothing to celebrate or to wait for
+      s.status = 'idle';
+      s.at = { type: 'home' };
+      break;
     case 'StopFailure':
       s.status = 'error';
       s.at = { type: 'home' };
@@ -302,6 +321,21 @@ export function apply(state, e) {
   }
   if (grew) feed(state, ts, e.project, grew === 'tree' && stagesOf(p).tree === 2 ? 'A tree was planted in the square' : GREW[grew], 'build');
   return state;
+}
+
+// Many agents say nothing when you stop them, or when their window is closed, so
+// a worker nobody heard from for long goes home. A command may take longer than
+// a thought. Returns whether anyone did.
+export const QUIET_MS = { thinking: 10 * 60_000, tool: 30 * 60_000 };
+export function rest(state, now = Date.now()) {
+  let any = false;
+  for (const s of Object.values(state.sessions)) {
+    if (s.status !== 'working' || now - s.last < (s.busy ? QUIET_MS.tool : QUIET_MS.thinking)) continue;
+    s.status = 'idle';
+    s.at = { type: 'home' };
+    any = true;
+  }
+  return any;
 }
 
 export function fmtDur(secs) {

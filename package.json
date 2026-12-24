@@ -1,6 +1,6 @@
 {
   "name": "agent-arcadia",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A beautiful island, grown from your coding agents' work.",
   "type": "module",
   "bin": {
@@ -27,6 +27,14 @@
   ],
   "keywords": [
     "claude-code",
+    "codex",
+    "opencode",
+    "copilot-cli",
+    "gemini-cli",
+    "qwen-code",
+    "kimi-code",
+    "crush",
+    "goose",
     "agents",
     "visualization",
     "hooks",

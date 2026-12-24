@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { normalize, isTestCommand, toolKind, findRoot, mainRepo, projectName } from '../src/normalize.js';
+import { normalize, ownWords, isTestCommand, toolKind, findRoot, mainRepo, projectName } from '../src/normalize.js';
 
 const rootOf = () => '/work/shop';
 
@@ -17,6 +17,7 @@ test('tool names map to places in town', () => {
   assert.equal(toolKind('Task'), 'delegate');
   assert.equal(toolKind('mcp__github__get_issue'), 'read');
   assert.equal(toolKind('TodoWrite'), 'other');
+  assert.equal(toolKind('mcp__ccd_session__mark_chapter'), 'other', 'the desktop app keeping house');
 });
 
 test('test commands are recognized', () => {
@@ -90,4 +91,14 @@ test('git worktrees build on their main repository\'s island', () => {
     fs.writeFileSync(path.join(sub, '.git'), 'gitdir: ../shop/.git/modules/sub\n');
     assert.equal(mainRepo(sub), sub);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('messages Claude Code writes to itself are not your words', () => {
+  assert.equal(ownWords('fix <b>it</b>'), 'fix <b>it</b>');
+  assert.equal(ownWords('<system-reminder>SECRET</system-reminder>\nfix it').trim(), 'fix it');
+  for (const p of ['<task-notification>\n<id>1</id></task-notification>', '<ci-monitor-event x="1">a</ci-monitor-event> ', '<system-reminder>cut off'])
+    assert.equal(ownWords(p), null, p);
+  const say = prompt => normalize({ hook_event_name: 'UserPromptSubmit', session_id: 's', cwd: '/work/shop', prompt }, rootOf);
+  assert.deepEqual([say('<task-notification>SECRET</task-notification>')].map(e => [e.auto, e.prompt]), [[true, undefined]]);
+  assert.deepEqual([say('hi')].map(e => [e.auto, e.prompt]), [[undefined, 'hi']]);
 });
