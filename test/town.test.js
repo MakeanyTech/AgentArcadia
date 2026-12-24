@@ -149,3 +149,20 @@ test('a worker nobody hears from goes home, later when a command may still be ru
   apply(s, ev('Notification', { ntype: 'permission_prompt' }));
   assert.equal(rest(s, clock + 5 * QUIET_MS.tool), false, 'it still waits for you');
 });
+
+test('a fire whose session is gone goes out with the next success, but not one another agent still has', () => {
+  const other = e => ({ ...e, sid: 's2' });
+  let s = play(write('a.ts'), run(false), other(write('b.ts')), other(run(false)), ev('SessionEnd'));
+  const burning = () => Object.values(s.projects.shop.buildings).filter(b => b.fire).map(b => b.file);
+  assert.deepEqual(burning(), ['a.ts', 'b.ts']);
+  s = apply(s, { ...run(true, false), sid: 's3' });
+  assert.deepEqual(burning(), ['b.ts']);
+  assert.equal(s.feed.at(-1).text, 'Fire is out');
+  s = apply(s, other(run(true)));
+  assert.deepEqual(burning(), []);
+  // Forgotten after hours of silence, though the same session goes on.
+  s = play(run(false));
+  clock += 7 * 3600_000;
+  s = apply(s, run(true));
+  assert.equal(s.projects.shop.forgeFire, false);
+});

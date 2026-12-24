@@ -269,10 +269,8 @@ export function apply(state, e) {
         if (text) feed(state, ts, e.project, text, 'build');
       }
       if (e.kind === 'run' && !e.unsure) {
-        const hadFire = s.fires.length > 0;
-        for (const f of s.fires) if (f === '(forge)') p.forgeFire = false; else if (p.buildings[f]) p.buildings[f].fire = false;
         s.fires = [];
-        if (hadFire) feed(state, ts, e.project, 'Fire is out', 'fix');
+        if (putOut(state, p)) feed(state, ts, e.project, 'Fire is out', 'fix');
         if (e.test) {
           p.stats.greens += 1;
           for (const f of s.touched) if (p.buildings[f]) p.buildings[f].lit = true;
@@ -321,6 +319,16 @@ export function apply(state, e) {
   }
   if (grew) feed(state, ts, e.project, grew === 'tree' && stagesOf(p).tree === 2 ? 'A tree was planted in the square' : GREW[grew], 'build');
   return state;
+}
+
+// Puts out every fire on an island that no session there still has to deal with:
+// those just dealt with, and those of sessions that are gone.
+function putOut(state, p) {
+  const held = new Set(Object.values(state.sessions).filter(s => s.project === p.name).flatMap(s => s.fires));
+  let any = false;
+  if (p.forgeFire && !held.has('(forge)')) { p.forgeFire = false; any = true; }
+  for (const b of Object.values(p.buildings)) if (b.fire && !held.has(b.file)) { b.fire = false; any = true; }
+  return any;
 }
 
 // Many agents say nothing when you stop them, or when their window is closed, so
