@@ -11,6 +11,15 @@ const DELEGATE = new Set(['Task', 'Agent']);
 
 const TEST_CMD = /(^|[\s;&|(])(npm|pnpm|yarn|bun)\s+(run\s+)?test\b|\bnpm\s+t\b|\b(jest|vitest|mocha|pytest|rspec|phpunit|ctest)\b|\b(go|cargo|swift|dotnet|mix|deno)\s+test\b|\bxcodebuild\b.*\btest\b|\bmake\s+(test|check)\b|\bgradlew?\s+\S*test/i;
 
+// Match additional runners at a command boundary, not in arguments like "echo node --test".
+const RUNNERS = [
+  /^(?:node\s+--test|npx\s+(?:playwright\s+test|cypress\s+run|ava))(?=\s|$)/i,
+  /^(?:python(?:3(?:\.\d+)?)?\s+(?:-m\s+unittest|manage\.py\s+test)|tox|nox)(?=\s|$)/i,
+  /^(?:mvn\s+(?:test|verify)|(?:\.\/)?gradlew?\s+check|cargo\s+nextest\s+run|zig\s+build\s+test)(?=\s|$)/i,
+  /^(?:sbt|lein|rails|rake|composer|flutter|dart|stack|cabal|bazel|just|task)\s+test(?=\s|$)/i,
+  /^(?:(?:\.\/)?vendor\/bin\/pest|bats)(?=\s|$)/i,
+];
+
 export function toolKind(name) {
   if (READ.has(name)) return 'read';
   if (WRITE.has(name)) return 'write';
@@ -23,7 +32,12 @@ export function toolKind(name) {
 }
 
 export function isTestCommand(cmd) {
-  return typeof cmd === 'string' && TEST_CMD.test(cmd);
+  if (typeof cmd !== 'string') return false;
+  if (TEST_CMD.test(cmd)) return true;
+  return cmd.split(/[;&|\n(]/).some(part => {
+    const command = part.trimStart();
+    return RUNNERS.some(pattern => pattern.test(command));
+  });
 }
 
 export function findRoot(dir, exists = fs.existsSync) {

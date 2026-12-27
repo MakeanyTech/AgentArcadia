@@ -21,9 +21,17 @@ test('tool names map to places in town', () => {
 });
 
 test('test commands are recognized', () => {
-  for (const c of ['npm test', 'npm run test -- --watch=false', 'pnpm test', 'npx vitest run', 'pytest -q', 'go test ./...', 'cargo test', 'swift test', 'xcodebuild -scheme App test', 'make test', 'cd api && npm t'])
+  for (const c of ['npm test', 'npm run test -- --watch=false', 'pnpm test', 'npx vitest run', 'pytest -q', 'go test ./...', 'cargo test', 'swift test', 'xcodebuild -scheme App test', 'make test', 'cd api && npm t',
+    'node --test', 'npx playwright test', 'npx cypress run', 'npx ava',
+    'python -m unittest', 'python manage.py test', 'tox', 'nox',
+    'mvn test', 'mvn verify', 'gradle check', 'sbt test', 'lein test',
+    'rails test', 'rake test', 'composer test', './vendor/bin/pest',
+    'cargo nextest run', 'flutter test', 'dart test', 'zig build test',
+    'stack test', 'cabal test', 'bazel test //...', 'just test', 'task test', 'bats test/',
+    'cd app && python3 -m unittest discover', 'npm ci && node --test test/example.js'])
     assert.ok(isTestCommand(c), c);
-  for (const c of ['npm install', 'git status', 'ls tests/', 'cat test.txt', 'npm run build'])
+  for (const c of ['npm install', 'git status', 'ls tests/', 'cat test.txt', 'npm run build', 'git log',
+    'echo node --test', 'cat tox.ini', 'mvn package', 'node --test-reporter tap', 'npx playwright install'])
     assert.ok(!isTestCommand(c), c);
 });
 
