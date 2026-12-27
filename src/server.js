@@ -134,7 +134,11 @@ export function createTown({ persist = true, onQuit = null } = {}) {
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; if (persist) saveState(state); }
     away.close();
     for (const c of clients) c.end();
-    server.close(() => r());
+    // Pages keep their connections open. Node 18 would wait for them, and go on
+    // answering, so a newer town could not take over.
+    const rest = setTimeout(() => server.closeAllConnections?.(), 200);
+    server.close(() => { clearTimeout(rest); r(); });
+    server.closeIdleConnections?.();
   });
 
   return { server, ingest, close, get state() { return state; } };

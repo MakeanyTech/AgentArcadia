@@ -58,8 +58,8 @@ test('shell edits count only the lines each command added to the change', async 
   // Runs a "command", then tells the town, and returns the work it added per file.
   const step = async fn => {
     const had = Object.fromEntries(Object.entries(s.projects.shop?.buildings || {}).map(([f, b]) => [f, b.work]));
-    await new Promise(r => setTimeout(r, 12));
-    const since = Date.now() - 1; fn();
+    await new Promise(r => setTimeout(r, 60));
+    const since = Date.now() - 20; fn(); // Linux can date a file a few ms early
     apply(s, { ts: Date.now(), ev: 'PostToolUse', kind: 'run', sid: 'a', project: 'shop', files: await changedFiles(dir, since) });
     const added = Object.fromEntries(Object.entries(s.projects.shop.buildings).map(([f, b]) => [f, b.work - (had[f] || 0) - 10]).filter(([, n]) => n > -10));
     edits.push(added); return added;

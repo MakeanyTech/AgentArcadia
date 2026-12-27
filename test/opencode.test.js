@@ -140,6 +140,7 @@ test('install --agent opencode adds one plugin file, which outlives its program 
   assert.equal(cli('install', '--agent', 'opencode').status, 0, 'again, as after an update');
   assert.match(cli('status').stdout, /OpenCode: installed/);
   assert.doesNotMatch(cli('install').stdout, /--agent opencode/);
+  fs.writeFileSync(path.join(home, 'package.json'), '{"type":"module"}'); // OpenCode knows it is a module; Node 18 has to be told
   const mod = (await import(pathToFileURL(file).href)).default;
   assert.equal(typeof mod.setup, 'function');
   assert.ok((await mod.server({ client: {}, directory: home }))['chat.message']);
