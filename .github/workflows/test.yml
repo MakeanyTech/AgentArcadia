@@ -22,7 +22,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Intel, as GitHub is often short of Macs with Apple chips (macos-latest).
+        os: [ubuntu-latest, macos-26-intel]
         node: [18, 'lts/*'] # the oldest we support, and the current one
     steps:
       - uses: actions/checkout@v7
