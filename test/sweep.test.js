@@ -88,13 +88,33 @@ test('it looks once a minute while there is work, soon after a reply, and stops 
   s.note({ cwd: dir }, e('Stop'), t + 62_000);
   assert.equal(s.tick(() => false, t + 62_500), null);
   assert.ok(await s.tick(() => false, t + 63_100) !== null);
-  assert.equal(s.tick(() => false, t + 62_000 + 11 * 60_000), null, 'nobody has worked here for long');
+  s.note({ cwd: dir }, e('SessionEnd'), t + 64_000);
+  assert.equal(s.tick(() => false, t + 64_000 + 11 * 60_000), null, 'nobody has worked here for long');
   assert.deepEqual(seen, []);
   await town.close();
 });
 
+test('a program left running for long still counts, though its session says nothing', async () => {
+  const { dir, wt, town } = setUp(), seen = [], s = createSweeper(e => seen.push(...e.files.map(c => c.file))), t = Date.now(), min = 60_000;
+  const e = ev => ({ ev, sid: 's', project: 'shop' });
+  s.note({ cwd: dir }, e('Stop'), t);
+  await s.tick(undefined, t + 2000);
+  await wait(80);
+  put(wt, 'an-hour-later.js', 'x');
+  await s.tick(undefined, t + 60 * min);
+  assert.deepEqual(seen, ['an-hour-later.js']);
+  assert.equal(s.tick(undefined, t + 62 * min), null, 'less often when it is quiet');
+  assert.ok(s.tick(undefined, t + 66 * min));
+  await s.tick();
+  s.note({ cwd: dir }, e('UserPromptSubmit'), t + 67 * min);
+  assert.ok(s.tick(undefined, t + 68.5 * min), 'and as often as before once it goes on');
+  await s.tick();
+  assert.equal(s.tick(undefined, t + 67 * min + 181 * min), null, 'but not for ever');
+  await town.close();
+});
+
 test('what you change yourself between sessions is not the work of an agent', async () => {
-  const { dir, town } = setUp(), seen = [], s = createSweeper(e => seen.push(e), { every: 0, linger: 1000 });
+  const { dir, town } = setUp(), seen = [], s = createSweeper(e => seen.push(e), { every: 0 });
   put(dir, 'mine.js', 'x');
   await wait(80);
   s.note({ cwd: dir }, { ev: 'UserPromptSubmit', sid: 's', project: 'shop' });
