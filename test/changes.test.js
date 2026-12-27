@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { changedFiles } from '../src/changes.js';
+import { changedFiles, commandChanges, foldersIn } from '../src/changes.js';
 import { normalize } from '../src/normalize.js';
 import { apply, emptyState } from '../src/town.js';
 
@@ -65,6 +65,33 @@ test('works in a folder without git, but never searches a home folder', async ()
   const home = process.env.HOME;
   process.env.HOME = dir;
   try { assert.deepEqual(await names(dir, Date.now() - 1500), []); } finally { process.env.HOME = home; }
+});
+
+test('finds the folders a command goes to, and leaves alone what it cannot know', () => {
+  const at = c => foldersIn(c, '/w/shop');
+  assert.deepEqual(at('cd /w/shop-b; ls'), ['/w/shop-b']);
+  assert.deepEqual(at('cd ../shop-b && cd src && make'), ['/w/shop-b', '/w/shop-b/src']);
+  assert.deepEqual(at(`cd "/w/a b" && (cd '/w/c d'; x); cd /w/e\\ f`), ['/w/a b', '/w/c d', '/w/e f']);
+  assert.deepEqual(at('git -C ../shop-b commit -m x; cd src'), ['/w/shop-b', '/w/shop/src']);
+  assert.deepEqual(at('cd ~/x; cd $HOME/y'), [path.join(os.homedir(), 'x'), path.join(os.homedir(), 'y')]);
+  assert.deepEqual(at('cd $DIR; cd `pwd`; cd -; cd; abcd /x; echo hi'), []);
+  assert.deepEqual([foldersIn(undefined, '/w'), foldersIn('cd /x', undefined)], [[], ['/x']]);
+});
+
+test('work in another worktree of the same repository counts, and in another repository does not', async () => {
+  const dir = repo(), wt = `${dir}-feature`, other = repo();
+  git(dir, ['worktree', 'add', '-q', wt]);
+  for (const f of ['src/a.js', 'src/b.js', 'gone.js', '.gitignore']) fs.utimesSync(path.join(wt, f), OLD, OLD);
+  put(wt, 'src/new.js', 'a\nb\n'); put(other, 'src/other.js');
+  const after = async command => (await commandChanges({ cwd: dir, ts: Date.now(), duration_ms: 100, tool_input: { command } })).map(c => [c.file, c.diff]);
+  assert.deepEqual(await after(`cd ${wt} && ./make-it`), [['src/new.js', 2]]);
+  assert.deepEqual(await after(`git -C ${wt} status`), [['src/new.js', 2]]);
+  assert.deepEqual(await after('./make-it'), []);
+  assert.deepEqual(await after(`cd ${other} && ./make-it`), []);
+  assert.deepEqual(await after('cd /no/such/folder && ./make-it'), []);
+  // The same file in both is one building, and here too.
+  put(dir, 'src/new.js', 'a\n', new Date(Date.now() - 1000));
+  assert.deepEqual(await after(`cd ${wt} && ./make-it`), [['src/new.js', 2]]);
 });
 
 let clock = 1e12;

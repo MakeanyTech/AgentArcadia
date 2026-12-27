@@ -199,13 +199,16 @@ function build(p, s, file, ts, lines) {
 // looked. When it shrank, either lines went away or a commit started it over.
 const newLines = (seen, now) => (now >= seen ? now - seen : Math.min(now, seen - now));
 
+// Whether a changed file was not counted yet since it was last written.
+export const isNews = (p, { file, at }) => { const b = p && p.buildings[file]; return !b || !b.edits || b.touched < at; };
+
 // Files a shell command changed. One already counted since it was last written,
 // such as by an Edit just before the command, does not count again.
 function buildAll(state, p, s, files, ts) {
   const news = [];
-  for (const { file, at, diff, committed } of files) {
-    const b = p.buildings[file];
-    if (!b || !b.edits || b.touched < at) {
+  for (const c of files) {
+    const { file, diff, committed } = c, b = p.buildings[file];
+    if (isNews(p, c)) {
       const text = build(p, s, file, ts, diff === undefined ? undefined : newLines((b && b.diff) || 0, diff));
       if (text) news.push(text);
     }
@@ -226,6 +229,13 @@ export function apply(state, e) {
   if (e.ev === 'SessionEnd') { delete state.sessions[e.sid]; return state; }
 
   const p = project(state, e.project, ts);
+  // Found by looking (see sweep.js), not told by an agent: its worker stays put.
+  if (e.ev === 'Changed') {
+    const s = state.sessions[e.sid];
+    if (e.files) buildAll(state, p, s && s.project === p.name ? s : { touched: [] }, e.files, ts);
+    p.updated = ts;
+    return state;
+  }
   p.updated = ts;
   const s = (state.sessions[e.sid] ||= { sid: e.sid, project: e.project, status: 'idle', task: '', at: { type: 'home' }, touched: [], fires: [], started: ts, last: ts });
   const since = ts - s.last;
