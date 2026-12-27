@@ -175,7 +175,7 @@ Your islands stay in `~/.agent-arcadia/` until you delete that folder (`~/.agent
 ## Privacy and safety
 
 - The server listens only on `127.0.0.1`. Nothing is sent anywhere else.
-- The town stores only what it draws: the project folder name, file paths relative to the project, a random number that decides how your town looks, the tool name, how many lines changed, whether a command looked like a test, the first 120 characters of your prompt, and timestamps. It does not store file contents, commands, command output or error messages, also not while events wait for the town to start. After a command, the hook asks git which files changed while it ran and by how many lines (it counts the lines itself in files git doesn't track). Only names, times and counts are passed on.
+- The town stores only what it draws: the project folder name, file paths relative to the project, a random number that decides how your town looks, the tool name, how many lines changed, whether a command looked like a test, the first 120 characters of your prompt, and timestamps. It does not store file contents, commands, command output or error messages, also not while events wait for the town to start. After a command, the hook asks git which files changed while it ran and by how many lines (it counts the lines itself in files git doesn't track). While agents work, and up to 10 minutes after, the town also asks git about once a minute what changed in the project and all its worktrees, so work counts however it was done. Files that git ignores don't count, and neither do more than 60 files changed at once in one checkout, which is an unpack or a reformat rather than work. Only names, times and counts are passed on.
 - Codex doesn't tell hooks whether a command worked, so for Codex the hook also looks up the command's exit code and duration in Codex's own session file. Nothing else from that file is used. If they aren't there, the town shows neither a fire nor a pass.
 - Claude Code doesn't tell hooks when you stop it. While a worker seems busy, the town looks at the end of Claude Code's own session file for that, and takes only the time.
 - For Droid, the hook looks in Droid's session file for commands that failed, and takes their exit codes and durations.
@@ -191,6 +191,7 @@ bin/agent-arcadia.js   CLI: start, install, uninstall, demo, status, hook
 src/normalize.js    hook payload → small town event (drops contents and output)
 src/town.js         pure reducer: events → town (placement, fires, lights, sessions)
 src/changes.js      which files a shell command changed
+src/sweep.js        files that changed in any other way, in every worktree of a project
 src/agents/         other agents: where their hooks or plugin go, and their events → Claude Code's shape
 src/style.js        what varies between towns: everything random comes from the island's seed
 src/server.js       local HTTP + server-sent events, serves web/

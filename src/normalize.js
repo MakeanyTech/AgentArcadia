@@ -73,8 +73,8 @@ export function ownWords(prompt) {
   return rest.trim() ? rest : null;
 }
 
-// Files the hook saw a command change (see changes.js), checked.
-const changed = list => (Array.isArray(list) ? list : [])
+// Files seen to have changed (see changes.js), checked.
+export const changed = list => (Array.isArray(list) ? list : [])
   .filter(c => c && typeof c.file === 'string' && c.file && c.file.length < 1024 && !c.file.startsWith('/') && !c.file.split('/').includes('..') && Number.isFinite(c.at))
   .slice(0, 100)
   .map(({ file, at, diff, committed }) => ({ file, at, ...(Number.isFinite(diff) && diff >= 0 ? { diff } : {}), ...(committed === true ? { committed } : {}) }));

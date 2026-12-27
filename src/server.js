@@ -2,14 +2,15 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normalize } from './normalize.js';
-import { apply, creditPast, emptyState, ensureSeeds, rest } from './town.js';
+import { changed, normalize } from './normalize.js';
+import { apply, creditPast, emptyState, ensureSeeds, isNews, rest } from './town.js';
 import { newSeed } from './style.js';
 import { loadState, saveState, appendEvent, drainInbox, dropErrors, pastEvents } from './store.js';
 import { createViewer } from './frames.js';
 import { createSeen } from './seen.js';
 import { createAway } from './away.js';
 import { createInterrupts } from './interrupts.js';
+import { createSweeper } from './sweep.js';
 import { files } from './paths.js';
 import { VERSION } from './version.js';
 
@@ -19,7 +20,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const SHARED = new Set(['/src/town.js', '/src/style.js', '/src/replay.js', '/src/gfx/iso.js', '/src/tui/pixels.js']);
 const MAX_BODY = 2 * 1024 * 1024;
 
-export function createTown({ persist = true, onQuit = null } = {}) {
+export function createTown({ persist = true, onQuit = null, sweep = {} } = {}) {
   let state = persist ? loadState() : emptyState();
   // Save a new seed right away, so the town looks the same next time.
   if (ensureSeeds(state, newSeed) && persist) saveState(state);
@@ -44,12 +45,22 @@ export function createTown({ persist = true, onQuit = null } = {}) {
     if (!e) return null;
     interrupts.note(raw);
     if (isRepeat(raw)) return e;
-    state = apply(state, e);
-    away.add(e, persist ? appendEvent(e) : 0);
+    take(e);
+    if (!waited) sweeper.note(raw, e);
     if (e.ev === 'UserPromptSubmit' && !e.auto) away.mark('prompt', state, e.project, e.ts);
     tell(e);
     return e;
   }
+
+  function take(e) {
+    state = apply(state, e);
+    away.add(e, persist ? appendEvent(e) : 0);
+  }
+  // Files that changed without a hook telling of them.
+  const sweeper = createSweeper(e => {
+    e.files = changed(e.files.filter(c => isNews(state.projects[e.project], c)));
+    if (e.files.length) { take(e); tell(e); }
+  }, sweep);
 
   function tell(e) {
     scheduleSave();
@@ -62,6 +73,9 @@ export function createTown({ persist = true, onQuit = null } = {}) {
     if (rest(state)) tell(null);
   }, 3000);
   resting.unref();
+  const isBusy = name => Object.values(state.sessions).some(s => s.project === name && s.status === 'working');
+  const sweeping = setInterval(() => sweeper.tick(isBusy), sweep.tick || 1000);
+  sweeping.unref();
 
   if (persist) for (const raw of drainInbox()) ingest(raw, true);
 
@@ -130,7 +144,7 @@ export function createTown({ persist = true, onQuit = null } = {}) {
   });
 
   const close = () => new Promise(r => {
-    clearInterval(resting);
+    clearInterval(resting); clearInterval(sweeping); sweeper.close();
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; if (persist) saveState(state); }
     away.close();
     for (const c of clients) c.end();

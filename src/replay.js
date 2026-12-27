@@ -37,7 +37,7 @@ export function summarize(before, now) {
 
 const BIG_S = 10, ALL_S = 18; // the longest the big moments, and everything, may take
 const isBig = e => e.ev === 'Stop' || e.ev === 'PostToolUseFailure' && e.kind === 'run' || e.ev === 'PostToolUse' && e.kind === 'run' && !!e.test && !e.unsure;
-const isBuild = e => e.ev === 'PostToolUse' && (e.kind === 'write' || !!e.files);
+const isBuild = e => e.ev === 'Changed' || e.ev === 'PostToolUse' && (e.kind === 'write' || !!e.files);
 
 // When to show each event, in seconds from the start. Waiting is left out, and
 // what matters gets the most time however much there was.
