@@ -7,10 +7,10 @@ The relay is where the towns of your machines meet (see [docs/sync.md](../../doc
 [render.yaml](../../render.yaml) in this repository has the settings.
 
 1. In the [Render dashboard](https://dashboard.render.com), choose **New**, then **Blueprint**, and connect this repository, or a fork of it.
-2. Choose the branch. Until sync is released, that is `claude/elegant-hopper-n13s83`.
+2. Choose the branch `main`.
 3. Apply it. When it is live, its address is at the top of the service's page, such as `https://agent-arcadia-relay.onrender.com`. Opening it shows `{"service":"agent-arcadia-relay"}`.
 
-The free plan sleeps after 15 minutes in which no town was running, and then forgets everything. The next machine that has your town brings it back. If that is not the first one to start, the first shows an empty island until then. To keep it awake, follow the comments in `render.yaml`: the paid plan with a disk.
+The free plan sleeps after 15 minutes in which no town was running, and then forgets everything. The next machine that has your town brings it back. If that is not the first one to start, the first shows an empty island until then. If you only work in cloud sessions, no machine may be left that has it, and the town is gone. To keep it awake, follow the comments in `render.yaml`: the paid plan with a disk.
 
 It does not deploy by itself. To update it, choose **Manual Deploy** on the service's page.
 
@@ -32,7 +32,6 @@ It needs a small Linux server that is always on, with 1 GB of memory, and a name
    git clone https://github.com/MakeanyTech/AgentArcadia.git && cd AgentArcadia/deploy/relay
    ```
 
-   Until sync is released, add `-b claude/elegant-hopper-n13s83` after `clone`.
 5. Say which name it has. Use your own:
 
    ```bash
