@@ -35,6 +35,7 @@ export function createTown({ persist = true, onQuit = null, sweep = {}, code = p
   if (persist && dropErrors()) fs.rmSync(files.seen(), { force: true });
   const away = createAway({ persist });
   let blockViewer = null; // the same, for ?cols=
+  let svgViewer = null; // and for ?svg=1
   let viewer = null; // made on the first /api/frame request
 
   const scheduleSave = () => {
@@ -79,7 +80,7 @@ export function createTown({ persist = true, onQuit = null, sweep = {}, code = p
 
   function tell(e) {
     scheduleSave();
-    for (const v of [viewer, blockViewer]) if (v) v.feed(state, e);
+    for (const v of [viewer, blockViewer, svgViewer]) if (v) v.feed(state, e);
     const msg = `event: town\ndata: ${JSON.stringify({ event: e, state })}\n\n`;
     for (const res of clients) res.write(msg);
   }
@@ -129,7 +130,7 @@ export function createTown({ persist = true, onQuit = null, sweep = {}, code = p
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/frame') {
-      const q = url.searchParams, v = q.has('cols') ? (blockViewer ||= createViewer(state, { blocks: true })) : (viewer ||= createViewer(state));
+      const q = url.searchParams, v = q.has('cols') ? (blockViewer ||= createViewer(state, { blocks: true })) : q.get('svg') === '1' ? (svgViewer ||= createViewer(state, { svg: true })) : (viewer ||= createViewer(state));
       const body = v.frame({ pic: q.get('pic') !== '0', w: q.get('w'), h: q.get('h'), cols: q.get('cols'), rows: q.get('rows'), project: q.get('project') || undefined, since: q.get('since') || undefined, after: q.get('after') });
       body.recap = body.project ? away.recap(state, body.project) : null;
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });

@@ -6,6 +6,7 @@ import { createModel, update, step } from './tui/app.js';
 import { townView, projectNames, emptyMessage } from './tui/frame.js';
 import { Grid, DEFAULT } from './tui/screen.js';
 import { Raster } from './gfx/raster.js';
+import { SvgRaster } from './gfx/svg.js';
 import { drawIsoTown, isoSpot, camera } from './gfx/iso.js';
 import { CELL_W, CELL_H, fitCells } from './gfx/cells.js';
 import { encodePNG } from './gfx/png.js';
@@ -15,6 +16,7 @@ import { statusLine } from './statusline.js';
 const MAX_PX = 1.2e6;
 const MAX_ALERTS = 20;
 const ACTIVE = 1000, QUIET = 10_000; // see freshFor
+const PLAIN = 2.5, CLOSER = 4; // pixels; a drawing without details larger than this looks bare
 const isNight = () => { const h = new Date().getHours(); return h >= 19 || h < 7; };
 const base = f => String(f || '').split('/').pop();
 
@@ -103,9 +105,11 @@ function toCells(raster, overlays, cols, rows, empty) {
 const hashOf = data => crypto.createHash('sha1').update(data).digest('hex').slice(0, 16);
 const between = (v, lo, hi, or) => Math.max(lo, Math.min(hi, Math.round(Number(v) || or)));
 
-// `blocks` makes a viewer that draws text cells in place of pictures.
-export function createViewer(initial, { blocks = false } = {}) {
-  const MOVING = blocks ? 400 : 200; // ms; blocks cost more to draw and show less
+// `blocks` makes a viewer that draws text cells in place of pictures, and `svg`
+// one that makes vector drawings, which often have a long way to go.
+export function createViewer(initial, { blocks = false, svg = false } = {}) {
+  const MOVING = blocks ? 400 : svg ? 1000 : 200; // ms; blocks cost more to draw and show less
+  const LIVELY = svg ? 3000 : ACTIVE;
   const model = createModel();
   model.spot = isoSpot;
   update(model, initial, null);
@@ -114,6 +118,7 @@ export function createViewer(initial, { blocks = false } = {}) {
   let raster = null;
   const cache = new Map(); // project+size → the last drawing, shared by everyone who asks
   const changes = new Map(); // project → how many events it has had
+  const close = new Map(); // project+size → how close a big island is shown, for drawings
   const cams = new Map(); // project+size → where the view is
 
   function feed(state, event) {
@@ -136,13 +141,13 @@ export function createViewer(initial, { blocks = false } = {}) {
   function freshFor(name) {
     const p = model.state.projects[name], sessions = Object.values(model.state.sessions).filter(s => s.project === name);
     if (model.effects.some(e => e.project === name) || Object.values(model.workers).some(w => w.project === name && (w.moving || w.cheer > 0))) return MOVING;
-    if (sessions.some(s => s.status === 'working' || s.status === 'needs-you')) return ACTIVE;
-    return p && (p.forgeFire || Object.values(p.buildings).some(b => b.fire)) ? ACTIVE : QUIET;
+    if (sessions.some(s => s.status === 'working' || s.status === 'needs-you')) return LIVELY;
+    return p && (p.forgeFire || Object.values(p.buildings).some(b => b.fire)) ? LIVELY : QUIET;
   }
 
   // Draws the island into `raster` and says what goes on top of it.
   function draw(name, p, W, H, least = 0) {
-    if (!raster || raster.w !== W || raster.h !== H) raster = new Raster(W, H);
+    if (!raster || raster.w !== W || raster.h !== H) raster = svg ? new SvgRaster(W, H) : new Raster(W, H);
     let cam = camera(p, W, H, null, least), gliding = false;
     if (p && !cam.fits) {
       const spot = `${name}|${W}x${H}`, had = cams.get(spot);
@@ -167,6 +172,21 @@ export function createViewer(initial, { blocks = false } = {}) {
     return { id: hashOf(raster.px), png: encodePNG(W, H, raster.px).toString('base64'), w: W, h: H, gliding };
   }
 
+  // An island too big to be drawn whole with its windows is shown close up,
+  // around the work. It stays that close, so the view does not go in and out.
+  function drawing(name, p, { w, h }) {
+    const [W, H] = fitSize(w, h), spot = `${name}|${W}x${H}`;
+    let gliding, text, least;
+    for (;;) {
+      const had = close.get(spot) || { steps: 0 };
+      ({ gliding } = draw(name, p, W, H, had.scale));
+      ({ text, least } = raster.fit());
+      if (least <= PLAIN || !p || had.steps >= CLOSER) break;
+      close.set(spot, { steps: had.steps + 1, scale: raster.s * 1.2 });
+    }
+    return { id: hashOf(text), svg: text, w: W, h: H, gliding };
+  }
+
   // One frame plus everything a pane shows beside it.
   // `pic: false` leaves the drawing out, for a pane nobody has open.
   function frame({ project, after, since, pic = true, ...size } = {}) {
@@ -182,12 +202,12 @@ export function createViewer(initial, { blocks = false } = {}) {
       const old = !hit || hit.change !== change || model.t * 1000 - hit.at >= (hit.gliding ? MOVING : Math.min(fresh, hit.fresh));
       if (old) {
         if (!hit && cache.size > 50) cache.clear();
-        hit = { ...(blocks ? cellPicture : picture)(name, p, size), change, fresh, at: model.t * 1000 };
+        hit = { ...(blocks ? cellPicture : svg ? drawing : picture)(name, p, size), change, fresh, at: model.t * 1000 };
         cache.set(key, hit);
       }
       const { change: _, fresh: __, at: ___, ...rest } = hit;
       ({ gliding, ...drawn } = rest);
-      if (drawn.id === since) drawn[blocks ? 'cells' : 'png'] = null;
+      if (drawn.id === since) drawn[blocks ? 'cells' : svg ? 'svg' : 'png'] = null;
     }
     const busy = gliding || fresh === MOVING;
     const now = Date.now();

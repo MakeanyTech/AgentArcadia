@@ -266,3 +266,34 @@ for (const [name, env, open, want] of [
   expect(urls.at(-1)).toContain(want === 'cells' ? 'cols=40' : 'w=504')
   await ui.unmount()
 })
+
+test('a cloud session gets a drawing, and no buttons for a browser nobody would see', async ($, on) => {
+  const clock = mock.clock(on)
+  const urls: string[] = []
+  let n = 1
+  mock.env(on, { CLAUDE_CODE_REMOTE: 'true' })
+  on('command.register', () => ({ value: { command: 'town' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-arcadia', title: 'Agent Arcadia', isShown: true, isFocused: false, isPlaced: true }] }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.status', () => ({ value: undefined }))
+  on('http.fetch', (_: any, e: any) => { urls.push(e.url); return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ ...frame(n), png: undefined, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${n}" height="1"></svg>`, recap: '2 new buildings' }) } } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  const look = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const svgs = (await ui.findAll({ type: 'Svg' })).map(s => /width="(\d+)"/.exec((s.props as any).source)![1])
+    const rest = [(await ui.findAll({ type: 'Image' })).length, (await ui.findAll({ type: 'Button', key: 'browser' })).length, (await ui.findAll({ type: 'Button', key: 'replay' })).length]
+    const text = JSON.stringify(await ui.findAll({ type: 'Text' }))
+    await ui.unmount()
+    return { svgs, rest, text }
+  }
+  const first = await look()
+  expect(first.svgs).toEqual(['1'])
+  expect(first.rest).toEqual([0, 0, 0])
+  expect(first.text).toContain('2 new buildings')
+  expect(urls.at(-1)).toContain('svg=1')
+  n = 2
+  await clock.advance(1300)
+  expect((await look()).svgs).toEqual(['1', '2'])
+})
