@@ -15,8 +15,8 @@ async function townUrl($: EngineInterface): Promise<string> {
 async function town($: EngineInterface, ...args: string[]): Promise<boolean> {
   // This pane is part of the plugin, or on its own in the npm package's mod folder.
   let base = ''
-  for (const b of [$.plugin.root, `${$.plugin.root}/..`]) if (!base && (await $.fs.exists(`${b}/bin/agent-arcadia.js`).catch(() => false))) base = b
-  const cli = `${base}/bin/agent-arcadia.js`
+  for (const b of [$.plugin.root, `${$.plugin.root}/..`]) if (!base && (await $.fs.exists(`${b}/cli/agent-arcadia.js`).catch(() => false))) base = b
+  const cli = `${base}/cli/agent-arcadia.js`
   if (!base) { problem = 'The rest of Agent Arcadia is missing. Keep the mod folder inside the Agent Arcadia folder.'; return false }
   const user = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || ''
   // Before 0.2.0 this was Agent Town, and islands from then stay in its folder.
@@ -46,15 +46,17 @@ const PANE = 'agent-arcadia'
 const ALT = 'The town'
 const BUSY_MS = 250
 const IDLE_MS = 1200
+const FAR_MS = 1000 // in a cloud session, where every drawing goes over the network
 const DOWN_MS = 3000
 const WAKING_MS = 250
 
-// How the island is drawn: a picture, or colored text cells for a terminal
-// that cannot show pictures. A session can be on screen in two places at once.
-type Kind = 'png' | 'cells'
+// How the island is drawn: a picture, a vector drawing where the app shows no
+// pictures, or colored text cells for a terminal that cannot show either. A session can be on screen in two places at once.
+type Kind = 'png' | 'svg' | 'cells'
 type Frame = {
   id?: string // the drawing's, absent when none was asked for
   png?: string | null
+  svg?: string | null
   cells?: string | null
   cols?: number
   rows?: number
@@ -78,6 +80,8 @@ const pick = atom({ plugin: 'agent-arcadia', key: 'pick' } as const, null)
 let frame: Frame | null = null
 let png: string | null = null
 let under: string | null = null // the picture before `png`, kept behind it
+let svg: string | null = null
+let underSvg: string | null = null
 let grid: { cells: string; columns: number; rows: number } | null = null
 let kinds: Kind[] = []
 let guessed = true // `kinds` is from before the pane was first drawn
@@ -94,10 +98,14 @@ let looping = false
 let turn = 0 // which chain of ticks is current
 let lookNow = () => {} // fetches a frame at once, after a button changes the island
 
-// Which drawing suits this place. The app and other surfaces take pictures;
+// Whether the session runs in the cloud, so not where the person is.
+const isCloud = async ($: EngineInterface) => (await $.env.get('CLAUDE_CODE_REMOTE')) === 'true'
+
+// Which drawing suits this place. The desktop app takes pictures, but not from
+// a cloud session, and other apps never do: they all take vector drawings;
 // among terminals only a few do, and the multiplexers get in the way.
 async function kindFor($: EngineInterface, surface: string, isFullscreen?: boolean): Promise<Kind> {
-  if (surface !== 'terminal') return 'png'
+  if (surface !== 'terminal') return surface === 'vscode' || surface === 'mobile' || (await isCloud($)) ? 'svg' : 'png'
   // A multiplexer swallows the picture sequences, and a session inside one
   // keeps the name of the terminal around it, and its variables with it.
   if (await $.env.get('TMUX') || /^screen/.test((await $.env.get('TERM')) ?? '')) return 'cells'
@@ -138,7 +146,7 @@ export const register: Register = on => {
           const isSeen = (await $.ui.panes().catch(() => [])).some(p => p.id === PANE && p.isPlaced)
           unseen = !isSeen
           const ask = async (kind: Kind): Promise<Frame> => {
-            const q = new URLSearchParams({ ...(kind === 'cells' ? { cols: String(size.cols), rows: String(size.rows) } : { w: String(w), h: String(h) }), after: String(Math.max(0, seq)) })
+            const q = new URLSearchParams({ ...(kind === 'cells' ? { cols: String(size.cols), rows: String(size.rows) } : { w: String(w), h: String(h), ...(kind === 'svg' ? { svg: '1' } : {}) }), after: String(Math.max(0, seq)) })
             if (chosen) q.set('project', chosen)
             if (ids[kind]) q.set('since', ids[kind]!)
             if (!isSeen) q.set('pic', '0') // still the words, for the line above the prompt
@@ -148,25 +156,29 @@ export const register: Register = on => {
           }
           const all: Frame[] = []
           for (const kind of isSeen ? kinds : kinds.slice(0, 1)) all.push(await ask(kind))
+          // A town from before an update can still be running, and knows no
+          // drawings. Starting this copy's town makes it take over.
+          if (kinds.includes('svg') && all.some(f => f.png) && Date.now() - lastStart > 30000) await wake($)
           if (mine !== turn) return // a button changed the island meanwhile
           let isRedrawn = false
           for (const f of all) {
-            if (f.id) ids[f.cols ? 'cells' : 'png'] = f.id
+            if (f.id) ids[f.cols ? 'cells' : f.svg !== undefined ? 'svg' : 'png'] = f.id
             if (f.png && f.png !== png) { under = png; png = f.png }
+            if (f.svg && f.svg !== svg) { underSvg = svg; svg = f.svg }
             if (f.cells) grid = { cells: f.cells, columns: f.cols!, rows: f.rows! }
-            if (f.png || f.cells) isRedrawn = true
+            if (f.png || f.svg || f.cells) isRedrawn = true
           }
           const got = all[0]!
           // The first answer only sets the mark: old moments make no toasts.
           if (seq >= 0) for (const a of got.alerts) $.ui.toast(a.text)
           seq = got.seq
-          const changed = !frame || isRedrawn || JSON.stringify({ ...got, png: null, cells: null, id: '' }) !== JSON.stringify({ ...frame, png: null, cells: null, id: '' }) || down
+          const changed = !frame || isRedrawn || JSON.stringify({ ...got, png: null, svg: null, cells: null, id: '' }) !== JSON.stringify({ ...frame, png: null, svg: null, cells: null, id: '' }) || down
           frame = got
           down = false
           problem = null
           if (got.status !== lastStatus) { lastStatus = got.status; $.ui.status(got.status) }
           if (changed) $.ui.invalidate('ui.render')
-          wait = got.busy && isSeen ? BUSY_MS : IDLE_MS
+          wait = got.busy && isSeen ? (kinds.includes('svg') ? FAR_MS : BUSY_MS) : IDLE_MS
         } catch {
           if (mine !== turn) return
           if (!down) { down = true; $.ui.status('🏝 Agent Arcadia is asleep'); lastStatus = ''; $.ui.invalidate('ui.render') }
@@ -239,7 +251,7 @@ export const register: Register = on => {
       ? <Button key={key} plain={plain} onPress={onPress}><Text color="text">{label}</Text></Button>
       : <Button key={key} label={label} plain={plain} onPress={onPress} />)
 
-    if (down || !frame || !(kind === 'cells' ? grid : png)) {
+    if (down || !frame || !(kind === 'cells' ? grid : kind === 'svg' ? svg : png)) {
       return (
         <Box flexDirection="column" gap={1}>
           <Text bold color="text">🏝 Agent Arcadia</Text>
@@ -250,6 +262,8 @@ export const register: Register = on => {
     }
 
     const f = frame
+    // The browser would open on the machine in the cloud, where nobody sees it.
+    const hasBrowser = !(await isCloud($))
     const names = f.projects
     const at = Math.max(0, names.indexOf(f.project ?? ''))
     const go = (d: number) => async () => {
@@ -270,10 +284,23 @@ export const register: Register = on => {
           {chosen
             ? press('follow', 'Follow activity', async () => { await update($, pick, () => null); $.ui.invalidate('ui.render'); lookNow() }, true)
             : names.length > 1 && <Text dimColor>following activity</Text>}
-          {f.project && press('browser', isOrca ? 'Open full view' : 'Open in browser', async () => { if (!(await town($, 'open', '--island', f.project!))) $.ui.toast('Could not open the browser') }, true)}
+          {f.project && hasBrowser && press('browser', isOrca ? 'Open full view' : 'Open in browser', async () => { if (!(await town($, 'open', '--island', f.project!))) $.ui.toast('Could not open the browser') }, true)}
         </Box>
         {kind === 'cells' && e.surface === 'terminal'
           ? (() => { const { Raster } = $.ui.resolve(e); return <Raster key="cells" {...grid!} /> })()
+          : kind === 'svg' && e.surface !== 'terminal'
+          ? (() => {
+            const { Svg } = $.ui.resolve(e)
+            // The last drawing stays behind the new one, for the same reason as below.
+            return (
+              <Box>
+                {underSvg && <Svg key="svg-under" source={underSvg} alt={ALT} />}
+                {underSvg
+                  ? <Box key="svg-over" position="absolute" top={0} left={0}><Svg key="svg" source={svg!} alt={ALT} /></Box>
+                  : <Svg key="svg" source={svg!} alt={ALT} />}
+              </Box>
+            )
+          })()
           : e.surface === 'desktop' && under
           // The desktop app builds a new, blank image for each new picture and
           // fills it a moment later. The last picture stays behind it, so that
@@ -289,7 +316,7 @@ export const register: Register = on => {
         {f.recap && (
           <Box flexDirection="row" flexWrap="wrap" gap={1} alignItems="center">
             <Text color="text">Since your last prompt: {f.recap}</Text>
-            {press('replay', 'Watch replay', async () => { if (!(await town($, 'open', '--island', f.project!, '--replay'))) $.ui.toast('Could not open the browser') }, true)}
+            {hasBrowser && press('replay', 'Watch replay', async () => { if (!(await town($, 'open', '--island', f.project!, '--replay'))) $.ui.toast('Could not open the browser') }, true)}
           </Box>
         )}
         {!f.project && <Text dimColor>Start a Claude Code session in any project: its island appears here as the agent works.</Text>}

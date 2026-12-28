@@ -104,7 +104,7 @@ const asleep = async ($: any, on: any, { env, noted, works, code = 0 }: { env: R
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('ui.status', () => ({ value: undefined }))
   on('http.fetch', (_: any, e: any) => { urls.push(e.url); throw new Error('refused') })
-  on('fs.exists', (_: any, e: any) => ({ value: !e.path.includes('/mod/bin/') }))
+  on('fs.exists', (_: any, e: any) => ({ value: !e.path.includes('/mod/cli/') }))
   on('fs.read', (_: any, e: any) => { read.push(e.path); if (noted === undefined) throw new Error('missing'); return { value: noted } })
   on('process.run', (_: any, e: any) => {
     ran.push(e.argv)
@@ -126,7 +126,7 @@ test('the pane starts the town beside it, with the Node the town noted', async (
   expect(r.ran.length).toBe(1)
   const [node, cli, ...args] = r.ran[0]!
   expect([node, ...args]).toEqual(['/opt/n/bin/node', 'start', '--background'])
-  expect(cli).toMatch(/\/bin\/agent-arcadia\.js$/)
+  expect(cli).toMatch(/\/cli\/agent-arcadia\.js$/)
 })
 
 test('without a note it looks where Node usually lives, then on the PATH', async ($, on) => {
@@ -264,5 +264,57 @@ for (const [name, env, open, want] of [
   // The pane sizes what it asks for: the grid it will paint, or the island at
   // the pane's own pixel size, which is where sharpness comes from.
   expect(urls.at(-1)).toContain(want === 'cells' ? 'cols=40' : 'w=504')
+  await ui.unmount()
+})
+
+test('a cloud session gets a drawing, and no buttons for a browser nobody would see', async ($, on) => {
+  const clock = mock.clock(on)
+  const urls: string[] = []
+  let n = 1
+  mock.env(on, { CLAUDE_CODE_REMOTE: 'true' })
+  on('command.register', () => ({ value: { command: 'town' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-arcadia', title: 'Agent Arcadia', isShown: true, isFocused: false, isPlaced: true }] }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.status', () => ({ value: undefined }))
+  on('http.fetch', (_: any, e: any) => { urls.push(e.url); return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ ...frame(n), png: undefined, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${n}" height="1"></svg>`, recap: '2 new buildings' }) } } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  const look = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const svgs = (await ui.findAll({ type: 'Svg' })).map(s => /width="(\d+)"/.exec((s.props as any).source)![1])
+    const rest = [(await ui.findAll({ type: 'Image' })).length, (await ui.findAll({ type: 'Button', key: 'browser' })).length, (await ui.findAll({ type: 'Button', key: 'replay' })).length]
+    const text = JSON.stringify(await ui.findAll({ type: 'Text' }))
+    await ui.unmount()
+    return { svgs, rest, text }
+  }
+  const first = await look()
+  expect(first.svgs).toEqual(['1'])
+  expect(first.rest).toEqual([0, 0, 0])
+  expect(first.text).toContain('2 new buildings')
+  expect(urls.at(-1)).toContain('svg=1')
+  n = 2
+  await clock.advance(1300)
+  expect((await look()).svgs).toEqual(['1', '2'])
+})
+
+test('an older town that knows no drawings is replaced', async ($, on) => {
+  const clock = mock.clock(on)
+  let isNew = false
+  mock.env(on, { CLAUDE_CODE_REMOTE: 'true' })
+  on('command.register', () => ({ value: { command: 'town' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [{ id: 'agent-arcadia', title: 'Agent Arcadia', isShown: true, isFocused: false, isPlaced: true }] }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.status', () => ({ value: undefined }))
+  on('fs.exists', () => ({ value: true }))
+  on('fs.read', () => ({ value: '/node' }))
+  on('process.run', (_: any, e: any) => { isNew = e.argv.slice(-2).join(' ') === 'start --background'; return { value: { exitCode: 0, stdout: '', stderr: '' } } })
+  on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: JSON.stringify(isNew ? { ...frame(2), png: undefined, svg: '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="1"></svg>' } : frame(1)) } }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  await clock.advance(1300)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.findAll({ type: 'Svg' })).length).toBe(1)
   await ui.unmount()
 })

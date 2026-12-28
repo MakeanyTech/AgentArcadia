@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createTown } from '../src/server.js';
 
-const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agent-arcadia.js');
+const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'cli', 'agent-arcadia.js');
 const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'shop-'));
 
 function listen(town) {
@@ -65,6 +65,18 @@ test('when the town is down the hook saves the event, and the town picks it up o
     const town = createTown();
     assert.equal(town.state.sessions.q1.task, 'queued');
     assert.equal(fs.existsSync(path.join(home, 'inbox.jsonl')), false);
+    await town.close();
+  } finally { delete process.env.AGENT_ARCADIA_HOME; }
+});
+
+test('an event that came while the town was starting is picked up too', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'at-home-'));
+  process.env.AGENT_ARCADIA_HOME = home;
+  try {
+    const town = createTown();
+    await runHook({ hook_event_name: 'UserPromptSubmit', session_id: 'q2', cwd, prompt: 'early' }, { AGENT_ARCADIA_PORT: '1', AGENT_ARCADIA_HOME: home });
+    for (let i = 0; i < 100 && !town.state.sessions.q2; i++) await new Promise(r => setTimeout(r, 100));
+    assert.equal(town.state.sessions.q2?.task, 'early');
     await town.close();
   } finally { delete process.env.AGENT_ARCADIA_HOME; }
 });
