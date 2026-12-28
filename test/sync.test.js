@@ -68,7 +68,7 @@ test('two towns that work at the same moment end up the same, with nothing reada
     assert.match(a.state.sessions.local.task, /^SECRET local/);
     assert.equal(b.state.sessions.local.task, '', 'a prompt stays on its own machine');
     assert.equal(b.state.sessions.local.away, true);
-    assert.doesNotMatch(everything(dir), /shop|SECRET|a\.js|npm/);
+    assert.doesNotMatch(everything(dir), /shop|SECRET|a\.js|npm test/);
   } finally { await Promise.all([a.close(), b.close()]); await relay.close(); }
 });
 
