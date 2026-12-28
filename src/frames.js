@@ -16,7 +16,6 @@ import { statusLine } from './statusline.js';
 const MAX_PX = 1.2e6;
 const MAX_ALERTS = 20;
 const ACTIVE = 1000, QUIET = 10_000; // see freshFor
-const PLAIN = 2.5, CLOSER = 4; // pixels; a drawing without details larger than this looks bare
 const isNight = () => { const h = new Date().getHours(); return h >= 19 || h < 7; };
 const base = f => String(f || '').split('/').pop();
 
@@ -118,7 +117,6 @@ export function createViewer(initial, { blocks = false, svg = false } = {}) {
   let raster = null;
   const cache = new Map(); // project+size → the last drawing, shared by everyone who asks
   const changes = new Map(); // project → how many events it has had
-  const close = new Map(); // project+size → how close a big island is shown, for drawings
   const cams = new Map(); // project+size → where the view is
 
   function feed(state, event) {
@@ -172,18 +170,8 @@ export function createViewer(initial, { blocks = false, svg = false } = {}) {
     return { id: hashOf(raster.px), png: encodePNG(W, H, raster.px).toString('base64'), w: W, h: H, gliding };
   }
 
-  // An island too big to be drawn whole with its windows is shown close up,
-  // around the work. It stays that close, so the view does not go in and out.
   function drawing(name, p, { w, h }) {
-    const [W, H] = fitSize(w, h), spot = `${name}|${W}x${H}`;
-    let gliding, text, least;
-    for (;;) {
-      const had = close.get(spot) || { steps: 0 };
-      ({ gliding } = draw(name, p, W, H, had.scale));
-      ({ text, least } = raster.fit());
-      if (least <= PLAIN || !p || had.steps >= CLOSER) break;
-      close.set(spot, { steps: had.steps + 1, scale: raster.s * 1.2 });
-    }
+    const [W, H] = fitSize(w, h), { gliding } = draw(name, p, W, H), { text } = raster.fit();
     return { id: hashOf(text), svg: text, w: W, h: H, gliding };
   }
 

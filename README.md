@@ -48,7 +48,7 @@ Start a new Claude Code session, or restart the Claude desktop app. In the deskt
 
 A plugin installed on your computer is not there in a cloud session. Add it to your claude.ai account instead: open [Plugins](https://claude.ai/customize/plugins), add the marketplace `MakeanyTech/AgentArcadia`, turn on Agent Arcadia, and start a new cloud session.
 
-The town runs on the session's machine in the cloud, so it is not the one on your computer, and it goes away with that machine. The pane shows it as a drawing, and a very big island close up. There is no **Open in browser** there.
+The town runs on the session's machine in the cloud, so it is not the one on your computer, and it goes away with that machine. The pane shows it as a drawing, where a very big island has fewer details. There is no **Open in browser** there.
 
 ### With npm
 

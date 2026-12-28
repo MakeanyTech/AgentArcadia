@@ -468,7 +468,9 @@ export function drawIsoTown(R, view) {
     R.setTransform(cam.s, cam.tx, cam.ty);
     for (const g of glow) {
       const cx = g.reduce((s, q) => s + q[0], 0) / 4, cy = g.reduce((s, q) => s + q[1], 0) / 4;
-      R.poly(g.map(([x, y]) => [cx + (x - cx) * 2.2, cy + (y - cy) * 1.7]), C.winOn, 0.16);
+      const halo = g.map(([x, y]) => [cx + (x - cx) * 2.2, cy + (y - cy) * 1.7]);
+      if (R.light) { R.light(g, halo, C.winOn, 0.16); continue; } // it can go back and light the window itself
+      R.poly(halo, C.winOn, 0.16);
       R.poly(g, C.winOn);
     }
     for (const f of items.fires) f();
