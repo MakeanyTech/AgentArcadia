@@ -180,7 +180,7 @@ Your islands stay in `~/.agent-arcadia/` until you delete that folder (`~/.agent
 
 ## Privacy and safety
 
-- The server listens only on `127.0.0.1`. Nothing is sent anywhere else.
+- The server listens only on `127.0.0.1`. Nothing is sent anywhere else, unless you turn on [sync](docs/sync.md), an experiment that shares one town between your machines and cloud sessions. It sends events encrypted, and never your prompts.
 - The town stores only what it draws: the project folder name, file paths relative to the project, a random number that decides how your town looks, the tool name, how many lines changed, whether a command looked like a test, the first 120 characters of your prompt, and timestamps. It does not store file contents, commands, command output or error messages, also not while events wait for the town to start. After a command, the hook asks git which files changed while it ran and by how many lines (it counts the lines itself in files git doesn't track). While an agent's session is open, the town also asks git what changed in the project and all its worktrees, so work counts however it was done: about once a minute, every 5 minutes once the session has been quiet for 10, and no longer after 3 quiet hours. What you change yourself during that time counts too, as git can't tell who did it. Files that git ignores don't count, and neither do more than 60 files changed at once in one checkout, which is an unpack or a reformat rather than work. Only names, times and counts are passed on.
 - Codex doesn't tell hooks whether a command worked, so for Codex the hook also looks up the command's exit code and duration in Codex's own session file. Nothing else from that file is used. If they aren't there, the town shows neither a fire nor a pass.
 - Claude Code doesn't tell hooks when you stop it. While a worker seems busy, the town looks at the end of Claude Code's own session file for that, and takes only the time.
@@ -203,6 +203,7 @@ src/style.js        what varies between towns: everything random comes from the 
 src/server.js       local HTTP + server-sent events, serves web/
 src/store.js        state.json, events.jsonl, offline inbox
 src/away.js         each island as you last saw it (seen.json), and what happened since
+src/sync.js         optional: one town for several machines, through src/relay.js (docs/sync.md)
 src/open.js         opens the page, in Orca's own browser when inside Orca
 src/replay.js       sums that up in words, and times its events for a short replay
 src/install.js      add or remove hooks and the status line in a settings file
