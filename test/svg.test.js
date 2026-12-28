@@ -30,11 +30,11 @@ test('a drawing somebody already has is not sent again', () => {
 
 test('shapes of one color share a path, all the same way round, and the smallest go first', () => {
   const r = new SvgRaster(100, 100);
-  r.poly([[0, 0], [10, 0], [10, 10]], 0xff0000); r.poly([[0, 0], [10, 10], [10, 0]], 0xff0000);
+  r.poly([[0, 0], [10, 0], [10, 10]], 0xff0000); r.poly([[20, 0], [30, 10], [30, 0]], 0xff0000);
   r.rect(50, 50, 1, 1, 0x00ff00); r.circle(200, 50, 5, 0x0000ff);
   const all = r.fit().text;
   assert.equal(all.match(/<path/g).length, 2, 'one for both, and nothing for what is out of sight');
-  assert.match(all, /d="m0 0 20 0 0 20zm0 0 20 20-20 0z|d="m0 0 20 0 0 20zm/);
+  assert.match(all, /d="m0 0 20 0 0 20zm60 0 0 20-20-20z"/);
   const { text, least } = r.fit(all.length - 1);
   assert.ok(least > 0 && !text.includes('#0f0') && text.includes('#f00'));
 });
@@ -46,7 +46,7 @@ test('a big island is drawn whole, with its windows, day and night', t => {
     // The rounds of the shore, the widest there are, tell how close the drawing is.
     const p = s.projects.shop, c = camera(p, 744, 446, null), o = outline(p);
     assert.ok(c.fits && o.minX * c.s + c.tx >= 0 && o.maxX * c.s + c.tx <= 744);
-    const rx = Math.max(...[...svg.matchAll(/a(\d+)/g)].map(m => Number(m[1]))) / 2;
+    const rx = Math.max(...[...svg.matchAll(/a(\d+) \d+ 0/g)].map(m => Number(m[1]))) / 2;
     assert.ok(Math.abs(rx - 1.12 * 45 * c.s) < 3, `${rx} at ${c.s}`);
     const windows = svg.match(/<path fill="#ffd76a" d="[^"]+/g).join('').match(/z/g).length;
     assert.ok(windows > 300, `${windows} windows`);
