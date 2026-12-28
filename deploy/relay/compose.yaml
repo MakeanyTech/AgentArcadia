@@ -1,0 +1,30 @@
+# A relay on the internet, with a certificate that Caddy gets by itself.
+# See README.md next to this file.
+services:
+  relay:
+    build:
+      context: ../..
+      dockerfile: deploy/relay/Dockerfile
+    command: ["--behind-proxy", "--max-towns", "${MAX_TOWNS:-5}", "--town-mb", "${TOWN_MB:-32}", "--total-mb", "${TOTAL_MB:-1024}"]
+    volumes: ["towns:/data"]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "3" } }
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      RELAY_DOMAIN: ${RELAY_DOMAIN:?Put RELAY_DOMAIN=relay.example.com in the file .env}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    restart: unless-stopped
+    depends_on: [relay]
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "3" } }
+volumes:
+  towns:
+  certificates:

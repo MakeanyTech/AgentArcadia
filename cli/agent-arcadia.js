@@ -49,10 +49,21 @@ Usage:
   agent-arcadia install --statusline Also show the town in Claude Code's status line
   agent-arcadia demo [--speed <n>]   Play a scripted session into the running town
   agent-arcadia status               Show whether the town and hooks are set up
+  agent-arcadia sync                 Show whether this town is shared (experimental)
+  agent-arcadia sync start --relay <url>
+                                  Share this town with your other machines and
+                                  cloud sessions, and print its secret code
+  agent-arcadia sync join <code>     Join the town with that code
+  agent-arcadia sync code            Print the code again
+  agent-arcadia sync stop            Stop sharing; the islands stay here
+  agent-arcadia relay [--port <n>] [--host <address>] [--data <folder>]
+                                  Run a relay, where shared towns meet. For one on the
+                                  internet: [--max-towns <n>] [--town-mb <n>]
+                                  [--total-mb <n>] [--behind-proxy]
   agent-arcadia hook                 Used by your agents; reads one event on stdin
   agent-arcadia statusline           Used by Claude Code; prints one status line
 
-Data lives in ${homeDir()} and never leaves this machine.`;
+Data lives in ${homeDir()} and never leaves this machine, unless you turn on sync.`;
 
 switch (cmd) {
   case 'hook': {
@@ -185,6 +196,92 @@ switch (cmd) {
     const { AGENTS } = await import('../src/agents/index.js');
     for (const a of Object.values(AGENTS)) if (agentInstalled(a)) console.log(`${a.label}: installed`);
     console.log(`Data: ${homeDir()}`);
+    break;
+  }
+  case 'sync': {
+    const { cleanRelay, currentCode, makeCode, readCode, request } = await import('../src/sync.js');
+    const { files, setting } = await import('../src/paths.js');
+    const fail = text => { console.error(text); process.exit(1); };
+    const status = async () => { try { return JSON.parse((await request(`${url()}/api/sync`, { timeout: 1000 })).text); } catch { return null; } };
+    const [what] = args;
+    if (what === undefined) {
+      if (!currentCode()) { console.log('Sync is off: this town stays on this machine.'); break; }
+      const s = await status();
+      if (!s) console.log('Sync is on, but the town is not running. Start it with: agent-arcadia start');
+      else if (!s.on) console.log(s.problem ? `Sync is off: ${s.problem}` : 'Sync is on, but the running town does not use it yet. Restart it.');
+      else console.log(`Sync is on, through ${s.relay}\n${s.connected ? 'Connected' : `Not connected${s.problem ? `: ${s.problem}` : ''}`}. ${s.events} events shared, ${s.waiting} waiting to be sent.`);
+      break;
+    }
+    if (what === 'code') { const c = currentCode(); if (!c) fail('Sync is off.'); console.log(c); break; }
+    if (!['start', 'join', 'stop'].includes(what)) fail('Use: agent-arcadia sync [start --relay <url> | join <code> | code | stop]');
+    if (setting('SYNC')) fail('The code comes from AGENT_ARCADIA_SYNC here. Change it there.');
+    if (what !== 'stop' && currentCode()) fail('Sync is on already. Turn it off first: agent-arcadia sync stop');
+
+    let code = null;
+    if (what !== 'stop') {
+      let relay;
+      try {
+        if (what === 'start') { if (typeof flag('--relay') !== 'string') fail('Say which relay: agent-arcadia sync start --relay https://relay.example.com'); relay = cleanRelay(flag('--relay')); }
+        else ({ relay } = readCode(code = args[1]));
+        // One on a free plan can be asleep, and takes about a minute to wake.
+        for (const until = Date.now() + 120_000; ;) {
+          let res = null;
+          try { res = await request(`${relay}/`, { timeout: 90_000 }); } catch (err) { if (!/did not answer|ECONNRESET/.test(err.message) || Date.now() > until) throw err; }
+          if (res && (![429, 502, 503, 504].includes(res.status) || Date.now() > until)) {
+            if (JSON.parse(res.text).service !== 'agent-arcadia-relay') throw new Error();
+            break;
+          }
+          console.log('Waiting for the relay to wake up…');
+          await new Promise(r => setTimeout(r, 3000));
+        }
+      } catch (err) { fail(relay ? `No relay answers at ${relay}${err.message && !(err instanceof SyntaxError) ? `: ${err.message}` : ''}` : err.message); }
+      if (what === 'start') {
+        const { loadState, saveState } = await import('../src/store.js');
+        const { newSeed } = await import('../src/style.js');
+        const state = loadState();
+        if (!state.seed) { state.seed = newSeed(); if (!(await ping())) saveState(state); }
+        code = makeCode(relay, state.seed);
+      }
+    }
+    // The town reads the code when it starts.
+    if (await ping()) {
+      const { askToQuit } = await import('../src/version.js');
+      await askToQuit();
+      for (let i = 0; i < 50 && (await ping(200)); i++) await new Promise(r => setTimeout(r, 100));
+      if (await ping()) fail('The running town did not stop. Stop it, then try again.');
+    }
+    fs.mkdirSync(homeDir(), { recursive: true });
+    fs.rmSync(files.sync(), { force: true });
+    if (code) {
+      const { state: now } = files;
+      if (fs.existsSync(now())) fs.copyFileSync(now(), `${now()}.before-sync-${Date.now()}`);
+      fs.writeFileSync(files.syncCode(), `${code}\n`, { mode: 0o600 });
+    } else fs.rmSync(files.syncCode(), { force: true });
+    spawn(process.execPath, [SELF, 'start'], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
+    if (!code) { console.log('Sync is off. Your islands stay here as they are, and on the relay for your other machines.'); break; }
+    let s = null;
+    for (let i = 0; i < 150 && !(s?.connected && !s.waiting); i++) { await new Promise(r => setTimeout(r, 200)); s = await status(); }
+    if (!(s?.connected && !s.waiting)) console.log(`Sync is on, but not everything was sent yet${s?.problem ? `: ${s.problem}` : ''}. The town keeps trying.`);
+    else console.log('Sync is on, and the town is running.');
+    if (what === 'start') console.log(`\nOn another machine:\n  agent-arcadia sync join ${code}\nIn a cloud environment, set this variable:\n  AGENT_ARCADIA_SYNC=${code}\n\nWhoever has this code can see and change your town. Keep it secret.`);
+    break;
+  }
+  case 'relay': {
+    const { createRelay, RELAY_PORT } = await import('../src/relay.js');
+    const dir = path.resolve(typeof flag('--data') === 'string' ? flag('--data') : path.join(homeDir(), 'relay'));
+    const at = Number(flag('--port')) || RELAY_PORT, host = typeof flag('--host') === 'string' ? flag('--host') : '127.0.0.1';
+    const most = (name, times = 1) => {
+      if (flag(name) === undefined) return undefined;
+      const n = Number(flag(name));
+      if (!(n > 0)) { console.error(`${name} needs a number above 0.`); process.exit(1); }
+      return n * times;
+    };
+    const relay = createRelay({ dir, maxTowns: most('--max-towns'), maxTown: most('--town-mb', 2 ** 20), maxTotal: most('--total-mb', 2 ** 20), behindProxy: args.includes('--behind-proxy') });
+    relay.server.on('error', err => { console.error(`Could not start: ${err.message}`); process.exit(1); });
+    relay.server.listen(at, host, () => console.log(`Relay is running at http://${host}:${at}\nData: ${dir}   Stop with Ctrl+C`));
+    const stop = async () => { await relay.close(); process.exit(0); };
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
     break;
   }
   case '--version':

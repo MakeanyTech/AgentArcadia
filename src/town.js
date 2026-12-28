@@ -59,7 +59,11 @@ export const COUNTS = { library: 'reads', forge: 'commands', tree: 'replies' };
 const PER_REPLY = 10, PER_DAY = 10;
 const GREW = { library: 'The library grew', forge: 'The forge grew', tree: 'The town tree grew' };
 const newCenter = () => ({ reads: 0, commands: 0, replies: 0, day: '', today: 0 });
-const dayOf = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+// In UTC for a town that several machines share, so all of them count alike.
+export const dayOf = (ts, utc = false) => {
+  const d = new Date(ts);
+  return utc ? `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}-${d.getUTCDate()}` : `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+};
 
 // How far each has come, from 1 to 6. A tree at 1 is not planted yet.
 export function stagesOf(p) {
@@ -77,7 +81,7 @@ function tally(p, s, e, ts) {
   else if (e.ev === 'Stop' && !turn.done) { turn.done = true; what = 'tree'; }
   if (!what) return null;
   if (what === 'tree') {
-    const day = dayOf(ts);
+    const day = e.day || dayOf(ts);
     if (c.day !== day) { c.day = day; c.today = 0; }
     if (c.today >= PER_DAY) return null;
     c.today++;
@@ -179,11 +183,31 @@ function feed(state, ts, project, text, kind) {
 
 const base = f => f.split('/').pop();
 
+// Buildings from before size counted start from the height they had.
+const workIn = b => b.work ?? (b.floors > 1 ? FLOOR_WORK * (b.floors - 1) ** 2 : b.edits * EDIT_WORTH);
+
+// An island another machine had before it joined (see sync.js). When there is
+// one of that name already, each building and count gets the larger of the two,
+// so bringing the same island twice changes nothing.
+function bringIn(state, name, island) {
+  const p = state.projects[name];
+  if (!p) { state.projects[name] = island; return; }
+  for (const b of Object.values(island.buildings).sort((x, y) => x.created - y.created || (x.file < y.file ? -1 : 1))) {
+    const to = building(p, b.file, b.created);
+    if (b.edits && workIn(b) > (to.edits ? workIn(to) : 0)) to.work = workIn(b);
+    for (const k of ['edits', 'floors', 'touched']) to[k] = Math.max(to[k], b[k]);
+  }
+  p.center ||= newCenter();
+  for (const k of Object.values(COUNTS)) p.center[k] = Math.max(p.center[k], island.center?.[k] || 0);
+  for (const k of Object.keys(p.stats)) p.stats[k] = Math.max(p.stats[k], island.stats?.[k] || 0);
+  p.created = Math.min(p.created, island.created);
+  p.updated = Math.max(p.updated, island.updated);
+}
+
 // One edit to a file. Returns what to tell the feed, if anything.
 function build(p, s, file, ts, lines) {
   const b = building(p, file, ts), before = b.floors;
-  // Buildings from before size counted start from the height they had.
-  b.work = (b.work ?? (before > 1 ? FLOOR_WORK * (before - 1) ** 2 : b.edits * EDIT_WORTH)) + workOf(lines);
+  b.work = workIn(b) + workOf(lines);
   b.edits += 1;
   b.floors = Math.max(before, floorsFor(b.work));
   b.lit = false;
@@ -228,6 +252,8 @@ export function apply(state, e) {
   for (const [sid, s] of Object.entries(state.sessions)) if (ts - s.last > STALE_MS) delete state.sessions[sid];
   if (e.ev === 'SessionEnd') { delete state.sessions[e.sid]; return state; }
 
+  if (e.ev === 'Import') { bringIn(state, e.project, e.island); return state; }
+
   const p = project(state, e.project, ts);
   // Found by looking (see sweep.js), not told by an agent: its worker stays put.
   if (e.ev === 'Changed') {
@@ -241,6 +267,7 @@ export function apply(state, e) {
   const since = ts - s.last;
   s.last = ts;
   s.project = e.project;
+  if (e.away) s.away = true; // it works on another machine
   s.busy = e.ev === 'PreToolUse' && e.kind !== undefined;
   // Before the result, so a command that edits and then tests lights or burns what it edited.
   if (e.files) buildAll(state, p, s, e.files, ts);
@@ -257,7 +284,7 @@ export function apply(state, e) {
       s.task = e.prompt || '';
       s.touched = [];
       s.runStart = ts;
-      feed(state, ts, e.project, `New task: ${s.task || 'untitled'}`, 'task');
+      feed(state, ts, e.project, e.away && !s.task ? 'New task on another machine' : `New task: ${s.task || 'untitled'}`, 'task');
       break;
     case 'PreToolUse':
       s.status = 'working';

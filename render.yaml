@@ -1,0 +1,18 @@
+# Hosts a relay on Render: deploy/relay/README.md says how.
+services:
+  - type: web
+    name: agent-arcadia-relay
+    runtime: node
+    # The free plan sleeps when no town is running, and forgets. The towns bring
+    # everything back. To keep it: "plan: starter", the disk below, and
+    # "--data /var/data" in startCommand.
+    plan: free
+    buildCommand: echo "Nothing to build"
+    startCommand: node cli/agent-arcadia.js relay --host 0.0.0.0 --port ${PORT:-10000} --data ./relay-data --max-towns 5 --town-mb 32 --total-mb 200
+    healthCheckPath: /
+    # Each deploy restarts the relay, so not at every push.
+    autoDeployTrigger: "off"
+    # disk:
+    #   name: towns
+    #   mountPath: /var/data
+    #   sizeGB: 1

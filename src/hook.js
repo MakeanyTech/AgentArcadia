@@ -51,15 +51,22 @@ export async function runHook(agent) {
   }
 }
 
+const startTown = () => spawn(process.execPath, [CLI, 'start', '--background'], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
+
 async function send(raw) {
   if (/^PostToolUse/.test(raw.hook_event_name) && toolKind(raw.tool_name) === 'run') {
     const { commandChanges } = await import('./changes.js');
     raw.town_changed = await commandChanges(raw).catch(() => []);
   }
   const body = JSON.stringify(raw);
-  if (!(await post(body))) { const e = slim(raw); if (e) appendInbox(e); }
+  if (!(await post(body))) {
+    const e = slim(raw);
+    if (e) appendInbox(e);
+    // In a cloud session nobody opens the town, and other machines wait for its events.
+    if (raw.hook_event_name === 'SessionStart' && (await import('./sync.js')).currentCode()) startTown();
+  }
   else if (raw.hook_event_name === 'SessionStart') {
     const { runningIsOlder } = await import('./version.js');
-    if (await runningIsOlder()) spawn(process.execPath, [CLI, 'start', '--background'], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
+    if (await runningIsOlder()) startTown();
   }
 }

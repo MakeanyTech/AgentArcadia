@@ -25,6 +25,8 @@ export const files = {
   seen: () => path.join(homeDir(), 'seen.json'),
   inbox: () => path.join(homeDir(), 'inbox.jsonl'),
   node: () => path.join(homeDir(), 'node'),
+  sync: () => path.join(homeDir(), 'sync.json'),
+  syncCode: () => path.join(homeDir(), 'sync-code'),
 };
 
 // Notes which Node runs the town, for the desktop pane: an app opened from the
