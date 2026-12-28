@@ -223,7 +223,17 @@ switch (cmd) {
       try {
         if (what === 'start') { if (typeof flag('--relay') !== 'string') fail('Say which relay: agent-arcadia sync start --relay https://relay.example.com'); relay = cleanRelay(flag('--relay')); }
         else ({ relay } = readCode(code = args[1]));
-        if (JSON.parse((await request(`${relay}/`)).text).service !== 'agent-arcadia-relay') throw new Error();
+        // One on a free plan can be asleep, and takes about a minute to wake.
+        for (const until = Date.now() + 120_000; ;) {
+          let res = null;
+          try { res = await request(`${relay}/`, { timeout: 90_000 }); } catch (err) { if (!/did not answer|ECONNRESET/.test(err.message) || Date.now() > until) throw err; }
+          if (res && (![429, 502, 503, 504].includes(res.status) || Date.now() > until)) {
+            if (JSON.parse(res.text).service !== 'agent-arcadia-relay') throw new Error();
+            break;
+          }
+          console.log('Waiting for the relay to wake up…');
+          await new Promise(r => setTimeout(r, 3000));
+        }
       } catch (err) { fail(relay ? `No relay answers at ${relay}${err.message && !(err instanceof SyntaxError) ? `: ${err.message}` : ''}` : err.message); }
       if (what === 'start') {
         const { loadState, saveState } = await import('../src/store.js');

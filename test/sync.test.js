@@ -294,3 +294,48 @@ test('towns repair a relay that went back to an older list', async () => {
     try { await until(() => other.state.projects.shop?.buildings['src/c.js'], 'the newest building on another machine'); } finally { other.close(); }
   } finally { await t.close(); await again?.close(); }
 });
+
+test('a relay that forgot while the computer was off: the cloud starts empty, then both have all', async () => {
+  const { dir, relay, port, url } = await meet(), code = makeCode(url, 3), home = tmp();
+  const e = file => ({ ts: Date.now(), ev: 'PostToolUse', sid: file, project: 'shop', kind: 'write', file, lines: 3 });
+  const settled = s => s.status().connected && !s.status().waiting;
+  process.env.AGENT_ARCADIA_HOME = home;
+  const all = [];
+  try {
+    const before = createSync({ code, local: emptyState(3), retry: 20 });
+    before.start(); before.add(e('home.js')); before.add(e('both.js')); before.add(e('both.js'));
+    await until(() => settled(before)); before.close();
+    await relay.close();
+    for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f));
+    const empty = createRelay({ dir }); open.push(empty); await listen(empty.server, port);
+    const cloud = createSync({ code, local: emptyState(1), persist: false, retry: 20 }); all.push(cloud);
+    cloud.start(); cloud.add(e('cloud.js')); cloud.add(e('both.js'));
+    await until(() => settled(cloud));
+    assert.deepEqual(Object.keys(cloud.state.projects.shop.buildings), ['cloud.js', 'both.js']);
+    const back = createSync({ code, local: emptyState(3), retry: 20 }); all.push(back);
+    back.start();
+    await until(() => settled(back) && cloud.state.projects.shop.buildings['home.js'] && back.state.projects.shop.buildings['cloud.js'], 'the island in both');
+    assert.deepEqual(back.state.projects, cloud.state.projects);
+    assert.deepEqual(Object.keys(back.state.projects.shop.buildings).sort(), ['both.js', 'cloud.js', 'home.js']);
+  } finally { for (const s of all) s.close(); delete process.env.AGENT_ARCADIA_HOME; }
+});
+
+test('sharing waits for a relay that has to wake up first', { timeout: 60_000 }, async () => {
+  const { relay, port } = await meet(); open.push(relay);
+  let asked = 0;
+  const host = http.createServer((req, res) => {
+    if (!asked++) return void res.writeHead(503).end('<html>starting</html>');
+    req.pipe(http.request({ port, host: '127.0.0.1', method: req.method, path: req.url, headers: req.headers }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }).on('error', () => res.destroy()));
+  });
+  const at = await listen(host), { AGENT_ARCADIA_SYNC, ...rest } = process.env, spare = http.createServer(), p = await listen(spare);
+  await new Promise(r => spare.close(r));
+  try {
+    const c = spawn(process.execPath, [BIN, 'sync', 'start', '--relay', `http://127.0.0.1:${at}`], { env: { ...rest, AGENT_ARCADIA_HOME: tmp(), AGENT_ARCADIA_PORT: String(p) } });
+    let out = ''; for (const s of [c.stdout, c.stderr]) s.on('data', d => (out += d));
+    assert.equal(await new Promise(r => c.on('close', r)), 0, out);
+    assert.match(out, /Waiting for the relay[^]*Sync is on, and the town is running/);
+  } finally {
+    await fetch(`http://127.0.0.1:${p}/api/quit`, { method: 'POST', headers: { 'x-agent-arcadia': '1' } }).catch(() => {});
+    host.close(); host.closeAllConnections?.();
+  }
+});
