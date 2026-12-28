@@ -55,7 +55,7 @@ Everything random about an island comes from its saved seed, in `src/style.js`. 
 
 The scene is drawn in two places, so check both:
 
-- `src/gfx/iso.js`: the browser, the desktop pane, and iTerm2 and WezTerm. The browser loads it too, so it must not import anything from Node.
+- `src/gfx/iso.js`: the browser, the desktop pane (as SVG in cloud sessions), and iTerm2 and WezTerm. The browser loads it too, so it must not import anything from Node.
 - `src/tui/scene.js`: the pixel blocks in other terminals. See them with `node cli/agent-arcadia.js tui --blocks`.
 
 Put a picture from before and after in the pull request.
