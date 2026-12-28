@@ -2,7 +2,7 @@
 # Runs agent-arcadia with a Node that is new enough. Apps opened from the Dock
 # often cannot see Node on their PATH, so this looks where it usually lives.
 # As a hook it must stay silent and succeed, with or without Node.
-cli="$(dirname "$0")/../bin/agent-arcadia.js"
+cli="$(dirname "$0")/../cli/agent-arcadia.js"
 home="${AGENT_ARCADIA_HOME:-$AGENT_TOWN_HOME}"
 # Islands from before 0.2.0 stay in the folder they were made in (see src/paths.js).
 if [ -z "$home" ]; then

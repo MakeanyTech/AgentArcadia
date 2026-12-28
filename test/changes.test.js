@@ -9,7 +9,7 @@ import { changedFiles, commandChanges, foldersIn } from '../src/changes.js';
 import { normalize } from '../src/normalize.js';
 import { apply, emptyState } from '../src/town.js';
 
-const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agent-arcadia.js');
+const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'cli', 'agent-arcadia.js');
 const OLD = new Date(Date.now() - 3600e3);
 const git = (dir, args, env = {}) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, stdio: 'pipe', env: { ...process.env, ...env } });
 const put = (dir, file, text = 'x', when) => { const f = path.join(dir, file); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); if (when) fs.utimesSync(f, when, when); };

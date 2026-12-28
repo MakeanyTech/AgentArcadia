@@ -4,11 +4,13 @@
   "description": "A beautiful island, grown from your coding agents' work.",
   "type": "module",
   "bin": {
-    "agent-arcadia": "bin/agent-arcadia.js"
+    "agent-arcadia": "cli/agent-arcadia.js"
   },
   "scripts": {
-    "start": "node bin/agent-arcadia.js start",
-    "test": "node --test"
+    "start": "node cli/agent-arcadia.js start",
+    "test": "node --test",
+    "prepack": "node cli/old-paths.mjs make",
+    "postpack": "node cli/old-paths.mjs clean"
   },
   "engines": {
     "node": ">=18"
@@ -16,6 +18,7 @@
   "license": "MIT",
   "files": [
     "bin",
+    "cli",
     "src",
     "web",
     "hooks",

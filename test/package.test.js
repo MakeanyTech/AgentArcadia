@@ -20,6 +20,11 @@ test('every manifest has the same name and version', () => {
   assert.equal(json('.claude-plugin/marketplace.json').plugins[0].name, all[0].name);
 });
 
+test('the plugin has no bin folder, which claude.ai refuses', () => {
+  const r = spawnSync('git', ['ls-files', 'bin'], { cwd: ROOT, encoding: 'utf8' });
+  if (r.status === 0) assert.equal(r.stdout, '');
+});
+
 test('the plugin listens to the same events, in the same way, as the installer', () => {
   const file = path.join(tmp(), 'settings.json');
   install({ file, command: 'X' });
@@ -87,9 +92,9 @@ test('a newer copy takes over from an older running town and keeps its data', as
   const dir = tmp(), home = path.join(dir, 'data');
   const copy = (name, version) => {
     const to = path.join(dir, name);
-    for (const f of ['bin', 'src', 'web']) fs.cpSync(path.join(ROOT, f), path.join(to, f), { recursive: true });
+    for (const f of ['cli', 'src', 'web']) fs.cpSync(path.join(ROOT, f), path.join(to, f), { recursive: true });
     fs.writeFileSync(path.join(to, 'package.json'), JSON.stringify({ type: 'module', version }));
-    return path.join(to, 'bin/agent-arcadia.js');
+    return path.join(to, 'cli/agent-arcadia.js');
   };
   const probe = createTown({ persist: false });
   await new Promise(r => probe.server.listen(0, '127.0.0.1', r));

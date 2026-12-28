@@ -18,14 +18,14 @@ Start a town of its own to work on, so your real islands stay as they are:
 
 ```bash
 export AGENT_ARCADIA_HOME=/tmp/arcadia-dev AGENT_ARCADIA_PORT=4920
-node bin/agent-arcadia.js start --open
+node cli/agent-arcadia.js start --open
 ```
 
 In a second terminal, play a sample session into it:
 
 ```bash
 export AGENT_ARCADIA_HOME=/tmp/arcadia-dev AGENT_ARCADIA_PORT=4920
-node bin/agent-arcadia.js demo
+node cli/agent-arcadia.js demo
 ```
 
 After a change in `src/`, restart the town. For one in `web/`, reload the page.
@@ -56,7 +56,7 @@ Everything random about an island comes from its saved seed, in `src/style.js`. 
 The scene is drawn in two places, so check both:
 
 - `src/gfx/iso.js`: the browser, the desktop pane, and iTerm2 and WezTerm. The browser loads it too, so it must not import anything from Node.
-- `src/tui/scene.js`: the pixel blocks in other terminals. See them with `node bin/agent-arcadia.js tui --blocks`.
+- `src/tui/scene.js`: the pixel blocks in other terminals. See them with `node cli/agent-arcadia.js tui --blocks`.
 
 Put a picture from before and after in the pull request.
 
@@ -68,7 +68,7 @@ Each agent is a small file in `src/agents/` that says where its hooks go and wha
 2. Copy the closest agent. `src/agents/qwen.js` is a good start for hooks in a settings file, and `src/agents/pi.js` with `pi-plugin.js` for a plugin.
 3. List it in `src/agents/index.js`, where the comment at the top explains every field.
 4. Add your payloads to `cases` in `test/agents.test.js`, cut down and without anything private.
-5. Add its name to the help text in `bin/agent-arcadia.js` and to the table in the README, with the version you tested.
+5. Add its name to the help text in `cli/agent-arcadia.js` and to the table in the README, with the version you tested.
 
 Then try it with the real program: does the building go up, the fire start and go out, and the worker wave when you are asked for permission? Say in the pull request what you tried and what the agent doesn't tell.
 

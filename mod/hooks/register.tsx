@@ -15,8 +15,8 @@ async function townUrl($: EngineInterface): Promise<string> {
 async function town($: EngineInterface, ...args: string[]): Promise<boolean> {
   // This pane is part of the plugin, or on its own in the npm package's mod folder.
   let base = ''
-  for (const b of [$.plugin.root, `${$.plugin.root}/..`]) if (!base && (await $.fs.exists(`${b}/bin/agent-arcadia.js`).catch(() => false))) base = b
-  const cli = `${base}/bin/agent-arcadia.js`
+  for (const b of [$.plugin.root, `${$.plugin.root}/..`]) if (!base && (await $.fs.exists(`${b}/cli/agent-arcadia.js`).catch(() => false))) base = b
+  const cli = `${base}/cli/agent-arcadia.js`
   if (!base) { problem = 'The rest of Agent Arcadia is missing. Keep the mod folder inside the Agent Arcadia folder.'; return false }
   const user = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || ''
   // Before 0.2.0 this was Agent Town, and islands from then stay in its folder.
