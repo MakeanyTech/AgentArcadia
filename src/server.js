@@ -13,14 +13,16 @@ import { createInterrupts } from './interrupts.js';
 import { createSweeper } from './sweep.js';
 import { files } from './paths.js';
 import { VERSION } from './version.js';
+import { createSync, currentCode } from './sync.js';
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 // The browser draws with the same code as the other views. Only these files are shared.
 const SHARED = new Set(['/src/town.js', '/src/style.js', '/src/replay.js', '/src/gfx/iso.js', '/src/tui/pixels.js']);
 const MAX_BODY = 2 * 1024 * 1024;
+const MOST_AT_ONCE = 20; // events from other machines that are shown one by one
 
-export function createTown({ persist = true, onQuit = null, sweep = {} } = {}) {
+export function createTown({ persist = true, onQuit = null, sweep = {}, code = persist ? currentCode() : null } = {}) {
   let state = persist ? loadState() : emptyState();
   // Save a new seed right away, so the town looks the same next time.
   if (ensureSeeds(state, newSeed) && persist) saveState(state);
@@ -52,8 +54,21 @@ export function createTown({ persist = true, onQuit = null, sweep = {} } = {}) {
     return e;
   }
 
+  // Work on other machines, when this town is shared (see sync.js).
+  let sync = null, syncProblem = null;
+  if (code) try {
+    sync = createSync({ code, local: state, persist, arrived(events, isLatest) {
+      state = sync.state;
+      rest(state);
+      for (const e of events) if (e.ev !== 'Import') away.add(e, persist ? appendEvent(e) : 0);
+      if (isLatest && events.length <= MOST_AT_ONCE) for (const e of events) tell(e.ev === 'Import' ? null : e);
+      else tell(null);
+    } });
+    state = sync.state;
+  } catch (err) { syncProblem = err.message; } // a bad code: go on without
+
   function take(e) {
-    state = apply(state, e);
+    if (sync) sync.add(e); else state = apply(state, e);
     away.add(e, persist ? appendEvent(e) : 0);
   }
   // Files that changed without a hook telling of them.
@@ -68,16 +83,20 @@ export function createTown({ persist = true, onQuit = null, sweep = {} } = {}) {
     const msg = `event: town\ndata: ${JSON.stringify({ event: e, state })}\n\n`;
     for (const res of clients) res.write(msg);
   }
+  // Also those that came while this town was starting.
+  const drain = () => { if (persist) for (const raw of drainInbox()) ingest(raw, true); };
   const resting = setInterval(() => {
+    drain();
     for (const raw of interrupts.find(state)) ingest(raw);
     if (rest(state)) tell(null);
   }, 3000);
   resting.unref();
-  const isBusy = name => Object.values(state.sessions).some(s => s.project === name && s.status === 'working');
+  const isBusy = name => Object.values(state.sessions).some(s => s.project === name && s.status === 'working' && !s.away);
   const sweeping = setInterval(() => sweeper.tick(isBusy), sweep.tick || 1000);
   sweeping.unref();
 
-  if (persist) for (const raw of drainInbox()) ingest(raw, true);
+  drain();
+  if (sync) sync.start();
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -102,6 +121,11 @@ export function createTown({ persist = true, onQuit = null, sweep = {} } = {}) {
     if (req.method === 'GET' && url.pathname === '/api/state') {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(JSON.stringify(state));
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/sync') {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(sync ? { on: true, ...sync.status() } : { on: false, problem: syncProblem }));
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/frame') {
@@ -146,6 +170,7 @@ export function createTown({ persist = true, onQuit = null, sweep = {} } = {}) {
   const close = () => new Promise(r => {
     clearInterval(resting); clearInterval(sweeping); sweeper.close();
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; if (persist) saveState(state); }
+    if (sync) sync.close();
     away.close();
     for (const c of clients) c.end();
     // Pages keep their connections open. Node 18 would wait for them, and go on

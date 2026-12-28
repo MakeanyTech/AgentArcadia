@@ -43,7 +43,7 @@ Please add a test for what you fix or add.
 ## What has to stay true
 
 - **No dependencies.** It runs on Node alone.
-- **Nothing leaves the computer.** The server listens on `127.0.0.1` only, and nothing is sent anywhere else.
+- **Nothing leaves the computer.** The server listens on `127.0.0.1` only, and nothing is sent anywhere else. The one exception is [sync](docs/sync.md), which is off until someone turns it on, encrypts what it sends, and never sends prompts.
 - **Only small facts are kept.** Never file contents, commands, command output or error messages, not even in a file for a moment. The README lists what is stored. If your change stores anything new, say so in the pull request.
 - **The hook never gets in the way.** It prints nothing that the agent would act on, exits 0, and does not decide anything for the agent.
 - **Meanings never vary.** Height is work, roof color is the folder, lit windows are passing tests, and fire is a failure. Looks may vary, meanings may not.
