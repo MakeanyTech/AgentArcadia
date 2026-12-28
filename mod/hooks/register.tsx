@@ -156,6 +156,9 @@ export const register: Register = on => {
           }
           const all: Frame[] = []
           for (const kind of isSeen ? kinds : kinds.slice(0, 1)) all.push(await ask(kind))
+          // A town from before an update can still be running, and knows no
+          // drawings. Starting this copy's town makes it take over.
+          if (kinds.includes('svg') && all.some(f => f.png) && Date.now() - lastStart > 30000) await wake($)
           if (mine !== turn) return // a button changed the island meanwhile
           let isRedrawn = false
           for (const f of all) {
