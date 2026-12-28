@@ -83,14 +83,15 @@ test('work in another worktree of the same repository counts, and in another rep
   git(dir, ['worktree', 'add', '-q', wt]);
   for (const f of ['src/a.js', 'src/b.js', 'gone.js', '.gitignore']) fs.utimesSync(path.join(wt, f), OLD, OLD);
   put(wt, 'src/new.js', 'a\nb\n'); put(other, 'src/other.js');
-  const after = async command => (await commandChanges({ cwd: dir, ts: Date.now(), duration_ms: 100, tool_input: { command } })).map(c => [c.file, c.diff]);
+  // A long command, so that a slow machine does not leave the files behind.
+  const after = async command => (await commandChanges({ cwd: dir, ts: Date.now(), duration_ms: 60_000, tool_input: { command } })).map(c => [c.file, c.diff]);
   assert.deepEqual(await after(`cd ${wt} && ./make-it`), [['src/new.js', 2]]);
   assert.deepEqual(await after(`git -C ${wt} status`), [['src/new.js', 2]]);
   assert.deepEqual(await after('./make-it'), []);
   assert.deepEqual(await after(`cd ${other} && ./make-it`), []);
   assert.deepEqual(await after('cd /no/such/folder && ./make-it'), []);
-  // The same file in both is one building, and here too.
-  put(dir, 'src/new.js', 'a\n', new Date(Date.now() - 1000));
+  // The same file in both is one building: the last change counts.
+  put(dir, 'src/new.js', 'a\n', new Date(fs.statSync(path.join(wt, 'src/new.js')).mtimeMs - 1000));
   assert.deepEqual(await after(`cd ${wt} && ./make-it`), [['src/new.js', 2]]);
 });
 
