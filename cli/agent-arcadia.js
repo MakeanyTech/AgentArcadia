@@ -57,7 +57,9 @@ Usage:
   agent-arcadia sync code            Print the code again
   agent-arcadia sync stop            Stop sharing; the islands stay here
   agent-arcadia relay [--port <n>] [--host <address>] [--data <folder>]
-                                  Run a relay, where shared towns meet
+                                  Run a relay, where shared towns meet. For one on the
+                                  internet: [--max-towns <n>] [--town-mb <n>]
+                                  [--total-mb <n>] [--behind-proxy]
   agent-arcadia hook                 Used by your agents; reads one event on stdin
   agent-arcadia statusline           Used by Claude Code; prints one status line
 
@@ -258,7 +260,13 @@ switch (cmd) {
     const { createRelay, RELAY_PORT } = await import('../src/relay.js');
     const dir = path.resolve(typeof flag('--data') === 'string' ? flag('--data') : path.join(homeDir(), 'relay'));
     const at = Number(flag('--port')) || RELAY_PORT, host = typeof flag('--host') === 'string' ? flag('--host') : '127.0.0.1';
-    const relay = createRelay({ dir });
+    const most = (name, times = 1) => {
+      if (flag(name) === undefined) return undefined;
+      const n = Number(flag(name));
+      if (!(n > 0)) { console.error(`${name} needs a number above 0.`); process.exit(1); }
+      return n * times;
+    };
+    const relay = createRelay({ dir, maxTowns: most('--max-towns'), maxTown: most('--town-mb', 2 ** 20), maxTotal: most('--total-mb', 2 ** 20), behindProxy: args.includes('--behind-proxy') });
     relay.server.on('error', err => { console.error(`Could not start: ${err.message}`); process.exit(1); });
     relay.server.listen(at, host, () => console.log(`Relay is running at http://${host}:${at}\nData: ${dir}   Stop with Ctrl+C`));
     const stop = async () => { await relay.close(); process.exit(0); };

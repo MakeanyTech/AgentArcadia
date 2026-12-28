@@ -254,8 +254,8 @@ export function createSync({ code, local, persist = true, arrived = () => {}, re
         const got = await ask(`?after=${cursor}&wait=${epoch ? WAIT_S : 0}&epoch=${epoch || ''}`, { timeout: (WAIT_S + 15) * 1000 });
         if (closed) return;
         problem = null; wait = retry;
-        // The relay lost its list, or started over: give it what we have.
-        if (epoch && got.epoch !== epoch) { join(state); arrived([], true); continue; }
+        // The relay lost its list or a part of it, or started over: give it what we have.
+        if (epoch && (got.epoch !== epoch || got.last < cursor)) { join(state); arrived([], true); continue; }
         epoch = got.epoch;
         take(got.entries || [], got.last);
         if (cursor >= got.last) { polled = true; if (sent < pending.length) sendSoon(); }

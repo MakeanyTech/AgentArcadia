@@ -27,7 +27,7 @@ node cli/agent-arcadia.js start --open
 
 ## With real machines
 
-The relay needs an `https://` address that both can reach: run it on a server behind something that does TLS, such as Caddy. It listens on `127.0.0.1` unless you give `--host`.
+The relay needs an `https://` address that both can reach. [deploy/relay](../deploy/relay/README.md) sets one up on a small server.
 
 - **Another computer:** `agent-arcadia sync join <code>`. Its islands join the town. For an island both have, each building gets the taller of the two.
 - **A cloud session:** the plugin has to be in the session, the environment must allow the relay's host, and `AGENT_ARCADIA_SYNC` must hold the code. The first hook starts the town.
@@ -52,6 +52,7 @@ A town is what you get by applying events in order. The relay keeps one numbered
 - An island is named after the project's folder. A clone in a folder of another name is another island.
 - If you pull a commit within a minute or so of when a cloud session made it, while an agent is at work here, it can count twice.
 - The relay's list only grows, up to 256 MB per town.
-- Anyone who can reach a relay can keep a town on it. There are no accounts.
+- There are no accounts. Anyone who can reach a relay can keep a town on it, up to the limits it was started with.
+- You can not yet erase your town from a relay yourself. Whoever runs it can.
 - All machines should run the same version. A change in what events do would make their towns differ.
 - A new code is the only way to shut out someone who has the old one.

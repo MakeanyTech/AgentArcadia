@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -231,4 +231,66 @@ test('from the command line: share, then a cloud session joins with only a varia
     for (const e of [laptop, cloud]) if (e) await fetch(`http://127.0.0.1:${e.AGENT_ARCADIA_PORT}/api/quit`, { method: 'POST', headers: { 'x-agent-arcadia': '1' } }).catch(() => {});
     await relay.close();
   }
+});
+
+// ---- A relay on the internet
+
+const post = (url, token, entries, headers) => fetch(`${url}/v1/log`, { method: 'POST', headers: { authorization: `Bearer ${token}`, ...headers }, body: JSON.stringify({ entries }) });
+const tokenOf = c => c.repeat(43), one = (id, size = 10) => [{ id: `an-entry-${id}`, box: 'x'.repeat(size) }];
+const open = [];
+afterEach(() => Promise.all(open.splice(0).map(r => r.close()))); // also when a test failed
+async function relayWith(options) { const dir = options.dir || tmp(), relay = createRelay({ dir, ...options }); open.push(relay); return { dir, relay, url: `http://127.0.0.1:${await listen(relay.server)}` }; }
+
+test('a relay takes only so many towns and so much, also after a restart', async () => {
+  const limits = { maxTowns: 2, maxTown: 3000, maxTotal: 4000 };
+  let { dir, relay, url } = await relayWith(limits);
+  const status = async (...a) => (await post(url, ...a)).status;
+  assert.deepEqual([await status(tokenOf('a'), one(1, 2000)), await status(tokenOf('b'), one(1)), await status(tokenOf('c'), one(1))], [200, 200, 507]);
+  assert.equal(await status(tokenOf('a'), one(2, 2000)), 507, 'one town');
+  await relay.close();
+  ({ relay, url } = await relayWith({ dir, ...limits }));
+  assert.equal(await status(tokenOf('c'), one(1)), 507);
+  assert.equal(await status(tokenOf('b'), one(2, 2500)), 507, 'all together');
+  assert.equal(await status(tokenOf('a'), one(1, 2000)), 200, 'what it has already is no news');
+  assert.equal(await status(tokenOf('b'), one(3)), 200);
+});
+
+test('one address can not flood a relay, and only our own web server says who asks', async () => {
+  const { relay, url } = await relayWith({ newPerHour: 1, perMinute: 4, behindProxy: true });
+  const from = async (ip, c) => (await post(url, tokenOf(c), one(1), { 'x-forwarded-for': `9.9.9.9, ${ip}` })).status;
+  assert.deepEqual([await from('1.1.1.1', 'a'), await from('1.1.1.1', 'b'), await from('2.2.2.2', 'b')], [200, 429, 200]);
+  assert.deepEqual([await from('1.1.1.1', 'a'), await from('1.1.1.1', 'a'), await from('1.1.1.1', 'a')], [200, 200, 429]);
+  await relay.close();
+  const bare = await relayWith({ newPerHour: 1 });
+  assert.equal((await post(bare.url, tokenOf('a'), one(1), { 'x-forwarded-for': '1.1.1.1' })).status, 200);
+  assert.equal((await post(bare.url, tokenOf('b'), one(1), { 'x-forwarded-for': '2.2.2.2' })).status, 429, 'anyone can write that header');
+});
+
+test('a town nobody asks about leaves the memory and comes back from the disk', async () => {
+  const { dir, relay, url } = await relayWith({ idle: 30 });
+  await post(url, tokenOf('a'), one(1));
+  await new Promise(r => setTimeout(r, 120));
+  const [file] = fs.readdirSync(dir);
+  fs.appendFileSync(path.join(dir, file), JSON.stringify({ id: 'an-entry-by-hand', box: 'y' }) + '\n');
+  const got = await (await fetch(`${url}/v1/log?after=0`, { headers: { authorization: `Bearer ${tokenOf('a')}` } })).json();
+  assert.deepEqual(got.entries.map(e => e.id), ['an-entry-1', 'an-entry-by-hand']);
+});
+
+test('towns repair a relay that went back to an older list', async () => {
+  const { dir, relay, port, url } = await meet(), code = makeCode(url, 7), t = createTown({ persist: false, code });
+  let again;
+  try {
+    const at = await listen(t.server), status = async () => (await fetch(`http://127.0.0.1:${at}/api/sync`)).json();
+    t.ingest(write('l', 'src/a.js'));
+    await until(async () => { const s = await status(); return s.events === 1 && !s.waiting; });
+    const file = path.join(dir, fs.readdirSync(dir)[0]), old = fs.readFileSync(file);
+    t.ingest(write('l', 'src/b.js')); t.ingest(write('l', 'src/c.js'));
+    await until(async () => { const s = await status(); return s.events === 3 && !s.waiting; });
+    await relay.close();
+    fs.writeFileSync(file, old);
+    again = createRelay({ dir }); await listen(again.server, port);
+    const other = createSync({ code, local: emptyState(1), persist: false });
+    other.start();
+    try { await until(() => other.state.projects.shop?.buildings['src/c.js'], 'the newest building on another machine'); } finally { other.close(); }
+  } finally { await t.close(); await again?.close(); }
 });
