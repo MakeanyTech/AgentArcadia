@@ -104,7 +104,7 @@ const asleep = async ($: any, on: any, { env, noted, works, code = 0 }: { env: R
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('ui.status', () => ({ value: undefined }))
   on('http.fetch', (_: any, e: any) => { urls.push(e.url); throw new Error('refused') })
-  on('fs.exists', (_: any, e: any) => ({ value: !e.path.includes('/mod/bin/') }))
+  on('fs.exists', (_: any, e: any) => ({ value: !e.path.includes('/mod/cli/') }))
   on('fs.read', (_: any, e: any) => { read.push(e.path); if (noted === undefined) throw new Error('missing'); return { value: noted } })
   on('process.run', (_: any, e: any) => {
     ran.push(e.argv)
@@ -126,7 +126,7 @@ test('the pane starts the town beside it, with the Node the town noted', async (
   expect(r.ran.length).toBe(1)
   const [node, cli, ...args] = r.ran[0]!
   expect([node, ...args]).toEqual(['/opt/n/bin/node', 'start', '--background'])
-  expect(cli).toMatch(/\/bin\/agent-arcadia\.js$/)
+  expect(cli).toMatch(/\/cli\/agent-arcadia\.js$/)
 })
 
 test('without a note it looks where Node usually lives, then on the PATH', async ($, on) => {

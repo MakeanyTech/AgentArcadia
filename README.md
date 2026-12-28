@@ -187,7 +187,7 @@ Your islands stay in `~/.agent-arcadia/` until you delete that folder (`~/.agent
 ## Layout
 
 ```
-bin/agent-arcadia.js   CLI: start, install, uninstall, demo, status, hook
+cli/agent-arcadia.js   CLI: start, install, uninstall, demo, status, hook
 src/normalize.js    hook payload → small town event (drops contents and output)
 src/town.js         pure reducer: events → town (placement, fires, lights, sessions)
 src/changes.js      which files a shell command changed
@@ -215,6 +215,6 @@ test/               node --test
 
 Contributions are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up, what has to stay true, and how to add an agent.
 
-Run it from a clone with `node bin/agent-arcadia.js` in place of `agent-arcadia`. Tests: `npm test`, and `claude plugin test mod` for the pane.
+Run it from a clone with `node cli/agent-arcadia.js` in place of `agent-arcadia`. Tests: `npm test`, and `claude plugin test mod` for the pane.
 
 For a release, set the same version in `package.json`, `.claude-plugin/plugin.json` and `mod/.claude-plugin/plugin.json` (a test checks they match), push, then `npm publish`.

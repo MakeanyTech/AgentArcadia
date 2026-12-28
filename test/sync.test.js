@@ -12,7 +12,7 @@ import { createTown } from '../src/server.js';
 import { cleanRelay, createSync, makeCode, proxyFor, readCode, request, seal, unseal } from '../src/sync.js';
 import { apply, emptyState } from '../src/town.js';
 
-const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agent-arcadia.js');
+const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'cli', 'agent-arcadia.js');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'at-sync-'));
 const cwd = path.join(tmp(), 'shop');
 fs.mkdirSync(cwd);

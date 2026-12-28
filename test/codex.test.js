@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { asksYou, codex, patchFiles, onlyReads, outcomeIn, translate } from '../src/agents/codex.js';
 import { createTown } from '../src/server.js';
 
-const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agent-arcadia.js');
+const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'cli', 'agent-arcadia.js');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'at-codex-'));
 const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const PATCH = '*** Begin Patch\n*** Add File: src/new.js\n+SECRET\n+b\n*** Update File: old.js\n*** Move to: moved.js\n@@ x\n ctx\n-a\n-b\n+c\n*** Delete File: gone.js\n*** End Patch';

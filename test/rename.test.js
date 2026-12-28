@@ -44,7 +44,14 @@ test('installing again replaces the hooks, pane and status line set up before th
 });
 
 test('the old command file still runs, and the plugin says what it was called', () => {
-  const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'agent-town.js'), 'version'], { encoding: 'utf8' });
-  assert.equal(r.stdout.trim(), JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version);
+  // As npm packs it: the files that settings made up to 0.2.5 run are made then.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'at-pack-'));
+  for (const f of ['cli', 'src', 'package.json']) fs.cpSync(path.join(ROOT, f), path.join(dir, f), { recursive: true });
+  spawnSync(process.execPath, [path.join(dir, 'cli/old-paths.mjs'), 'make']);
+  for (const f of ['agent-town.js', 'agent-arcadia.js']) {
+    const r = spawnSync(process.execPath, [path.join(dir, 'bin', f), 'version'], { encoding: 'utf8' });
+    assert.equal(r.stdout.trim(), JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin', 'marketplace.json'), 'utf8')).renames, { 'agent-town': 'agent-arcadia' });
 });

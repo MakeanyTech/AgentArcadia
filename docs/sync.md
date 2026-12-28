@@ -7,23 +7,23 @@ One town for all your machines: work in a cloud session, or on a second computer
 Start a relay, the place where towns meet:
 
 ```bash
-node bin/agent-arcadia.js relay
+node cli/agent-arcadia.js relay
 ```
 
 In a second terminal, share your town. This restarts it, keeps a copy of `state.json` next to it, and prints a secret code:
 
 ```bash
-node bin/agent-arcadia.js sync start --relay http://127.0.0.1:4918
+node cli/agent-arcadia.js sync start --relay http://127.0.0.1:4918
 ```
 
 In a third, be another machine, with a folder and port of its own and the code from before:
 
 ```bash
 export AGENT_ARCADIA_HOME=/tmp/arcadia-cloud AGENT_ARCADIA_PORT=4920 AGENT_ARCADIA_SYNC=<code>
-node bin/agent-arcadia.js start --open
+node cli/agent-arcadia.js start --open
 ```
 
-`node bin/agent-arcadia.js demo` in either one now plays in both.
+`node cli/agent-arcadia.js demo` in either one now plays in both.
 
 ## With real machines
 
