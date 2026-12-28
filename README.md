@@ -44,6 +44,12 @@ claude plugin install agent-arcadia --marketplace MakeanyTech/AgentArcadia
 
 Start a new Claude Code session, or restart the Claude desktop app. In the desktop app the town opens in a pane next to your chat and starts by itself. In a terminal session, type `/town`.
 
+#### In cloud sessions
+
+A plugin installed on your computer is not there in a cloud session. Add it to your claude.ai account instead: open [Plugins](https://claude.ai/customize/plugins), add the marketplace `MakeanyTech/AgentArcadia`, turn on Agent Arcadia, and start a new cloud session.
+
+The town runs on the session's machine in the cloud, so it is not the one on your computer, and it goes away with that machine. The pane shows it as a drawing, and a very big island close up. There is no **Open in browser** there.
+
 ### With npm
 
 This also gives you the `agent-arcadia` command, for the terminal view and the status line.
@@ -201,7 +207,7 @@ src/open.js         opens the page, in Orca's own browser when inside Orca
 src/replay.js       sums that up in words, and times its events for a short replay
 src/install.js      add or remove hooks and the status line in a settings file
 src/tui/            terminal town: block pixels, frame layout, app loop, image protocol
-src/gfx/            isometric scene (shared with the browser), anti-aliased rasterizer, PNG encoder
+src/gfx/            isometric scene (shared with the browser), anti-aliased rasterizer, PNG encoder, SVG writer
 src/statusline.js   one-line town for the Claude Code status bar
 web/                the page: sidebar, camera, and a canvas for the shared scene
 mod/                Claude desktop mod: the town in a pane beside the chat

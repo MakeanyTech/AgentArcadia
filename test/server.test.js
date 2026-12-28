@@ -69,6 +69,18 @@ test('when the town is down the hook saves the event, and the town picks it up o
   } finally { delete process.env.AGENT_ARCADIA_HOME; }
 });
 
+test('an event that came while the town was starting is picked up too', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'at-home-'));
+  process.env.AGENT_ARCADIA_HOME = home;
+  try {
+    const town = createTown();
+    await runHook({ hook_event_name: 'UserPromptSubmit', session_id: 'q2', cwd, prompt: 'early' }, { AGENT_ARCADIA_PORT: '1', AGENT_ARCADIA_HOME: home });
+    for (let i = 0; i < 100 && !town.state.sessions.q2; i++) await new Promise(r => setTimeout(r, 100));
+    assert.equal(town.state.sessions.q2?.task, 'early');
+    await town.close();
+  } finally { delete process.env.AGENT_ARCADIA_HOME; }
+});
+
 test('the hook survives garbage input', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'at-home-'));
   const r = await runHook('{not json', { AGENT_ARCADIA_PORT: '1', AGENT_ARCADIA_HOME: home });

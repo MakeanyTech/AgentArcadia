@@ -69,7 +69,10 @@ export function createTown({ persist = true, onQuit = null, sweep = {} } = {}) {
     const msg = `event: town\ndata: ${JSON.stringify({ event: e, state })}\n\n`;
     for (const res of clients) res.write(msg);
   }
+  // Also those that came while this town was starting.
+  const drain = () => { if (persist) for (const raw of drainInbox()) ingest(raw, true); };
   const resting = setInterval(() => {
+    drain();
     for (const raw of interrupts.find(state)) ingest(raw);
     if (rest(state)) tell(null);
   }, 3000);
@@ -78,7 +81,7 @@ export function createTown({ persist = true, onQuit = null, sweep = {} } = {}) {
   const sweeping = setInterval(() => sweeper.tick(isBusy), sweep.tick || 1000);
   sweeping.unref();
 
-  if (persist) for (const raw of drainInbox()) ingest(raw, true);
+  drain();
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
